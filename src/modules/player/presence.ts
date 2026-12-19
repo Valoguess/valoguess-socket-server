@@ -1,6 +1,6 @@
 import type { Server, Socket } from "socket.io";
 
-import { emitGameToPlayers, guessAgentMapper } from "../game/guess-agent/mapper.js";
+import { emitAnyGameToPlayers, mapGameForPlayer } from "../game/core/emit.js";
 import { cleanupGame } from "../game/core/cleanup.js";
 import {
   savePlayer,
@@ -83,7 +83,7 @@ export async function handleConnection(io: Server, socket: Socket) {
     }
 
     if (game) {
-      emitGameToPlayers(io, game);
+      emitAnyGameToPlayers(io, game);
     } else {
       socket.emit(ServerEvents.GAME_SYNC, null);
     }
@@ -194,7 +194,8 @@ async function handlePlayerInactive(io: Server, playerId: string) {
 
       if (game) {
         switch (game.mode) {
-          case "GUESS_AGENT": {
+          case "GUESS_AGENT":
+          case "CODENAMES": {
             const updatedGame = await leaveGame(game.id, player.id);
 
             if (updatedGame) {
@@ -205,7 +206,7 @@ async function handlePlayerInactive(io: Server, playerId: string) {
                   updatedGame.status === "FINISHED"
                     ? ServerEvents.GAME_END
                     : ServerEvents.GAME_SYNC,
-                  guessAgentMapper(updatedGame, remainingPlayer.id),
+                  mapGameForPlayer(updatedGame, remainingPlayer.id),
                 );
               }
               if (updatedGame.status === "FINISHED") {

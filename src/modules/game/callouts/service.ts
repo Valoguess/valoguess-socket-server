@@ -1,0 +1,615 @@
+import type {
+  CalloutsCard,
+  CalloutsCardColor,
+  CalloutsPlayerState,
+  CalloutsResult,
+  CalloutsRole,
+  CalloutsSettings,
+  CalloutsTeam,
+} from "./types.js";
+import type { Game, GamePlayer } from "../core/types.js";
+import { createBaseGame, getGameById, saveGame } from "../core/service.js";
+import { saveGameToDB } from "../core/history.js";
+import { AppError } from "@/shared/utils/error.js";
+import { getPlayerById } from "@/modules/player/service.js";
+import { generateId } from "@/shared/utils/generateId.js";
+import { buildCalloutsDeck } from "@/shared/consts/calloutsDeck.js";
+
+const MIN_CALLOUTS_PLAYERS = 4;
+const MAX_CALLOUTS_PLAYERS = 10;
+const BOARD_SIZE = 25;
+
+function shuffle<T>(items: T[]): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j]!, result[i]!];
+  }
+  return result;
+}
+
+function oppositeTeam(team: CalloutsTeam): CalloutsTeam {
+  return team === "ATTACK" ? "DEFENSE" : "ATTACK";
+}
+
+function buildBalancedPlayerStates(
+  players: GamePlayer[],
+  rotateFrom?: Record<string, CalloutsPlayerState>,
+): Record<string, CalloutsPlayerState> {
+  if (rotateFrom) {
+    const attack = players.filter((p) => rotateFrom[p.id]?.team === "ATTACK");
+    const defense = players.filter((p) => rotateFrom[p.id]?.team === "DEFENSE");
+
+    if (attack.length >= 2 && defense.length >= 2) {
+      const states: Record<string, CalloutsPlayerState> = {};
+
+      const assignRotatedTeam = (teamPlayers: GamePlayer[], team: CalloutsTeam) => {
+        const prevIglIdx = teamPlayers.findIndex(
+          (p) => rotateFrom[p.id]?.role === "IGL",
+        );
+        const nextIglIdx = (prevIglIdx + 1) % teamPlayers.length;
+        teamPlayers.forEach((p, idx) => {
+          states[p.id] = {
+            team,
+            role: idx === nextIglIdx ? "IGL" : "OPERATIVE",
+          };
+        });
+      };
+
+      assignRotatedTeam(attack, "ATTACK");
+      assignRotatedTeam(defense, "DEFENSE");
+      return states;
+    }
+  }
+
+  const shuffled = shuffle(players);
+  const states: Record<string, CalloutsPlayerState> = {};
+  const attackList: GamePlayer[] = [];
+  const defenseList: GamePlayer[] = [];
+
+  shuffled.forEach((player, idx) => {
+    if (idx % 2 === 0) {
+      attackList.push(player);
+    } else {
+      defenseList.push(player);
+    }
+  });
+
+  attackList.forEach((player, idx) => {
+    states[player.id] = {
+      team: "ATTACK",
+      role: idx === 0 ? "IGL" : "OPERATIVE",
+    };
+  });
+
+  defenseList.forEach((player, idx) => {
+    states[player.id] = {
+      team: "DEFENSE",
+      role: idx === 0 ? "IGL" : "OPERATIVE",
+    };
+  });
+
+  return states;
+}
+
+function buildBoard(
+  settings: CalloutsSettings,
+  startingTeam: CalloutsTeam,
+): CalloutsCard[] {
+  const deck = shuffle(buildCalloutsDeck(settings.categories));
+  if (deck.length < BOARD_SIZE) {
+    throw new AppError(
+      "Not enough words in selected categories to fill a 5x5 board",
+      "DECK_TOO_SMALL",
+      400,
+    );
+  }
+
+  const secondTeam = oppositeTeam(startingTeam);
+  const colors: CalloutsCardColor[] = shuffle([
+    ...Array<CalloutsCardColor>(9).fill(startingTeam),
+    ...Array<CalloutsCardColor>(8).fill(secondTeam),
+    ...Array<CalloutsCardColor>(7).fill("NEUTRAL"),
+    "SPIKE",
+  ]);
+
+  return deck.slice(0, BOARD_SIZE).map((entry, index) => ({
+    index,
+    word: entry.word,
+    category: entry.category,
+    color: colors[index]!,
+    revealed: false,
+  }));
+}
+
+function validateTeamsReady(
+  players: GamePlayer[],
+  playerStates: Record<string, CalloutsPlayerState>,
+) {
+  let attackIgls = 0;
+  let attackOps = 0;
+  let defenseIgls = 0;
+  let defenseOps = 0;
+
+  for (const player of players) {
+    const state = playerStates[player.id];
+    if (!state) continue;
+    if (state.team === "ATTACK") {
+      if (state.role === "IGL") attackIgls++;
+      else attackOps++;
+    } else {
+      if (state.role === "IGL") defenseIgls++;
+      else defenseOps++;
+    }
+  }
+
+  if (attackIgls !== 1 || defenseIgls !== 1) {
+    throw new AppError(
+      "Each team must have exactly 1 IGL",
+      "INVALID_TEAM_ROLES",
+      400,
+    );
+  }
+
+  if (attackOps < 1 || defenseOps < 1) {
+    throw new AppError(
+      "Each team must have at least 1 Operative",
+      "INVALID_TEAM_ROLES",
+      400,
+    );
+  }
+}
+
+function normalizeWord(word: string): string {
+  return word.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+export async function createCalloutsGame(
+  hostId: string,
+  players: GamePlayer[],
+  settings: CalloutsSettings,
+  rotateFrom?: Record<string, CalloutsPlayerState>,
+): Promise<Game> {
+  if (
+    players.length < MIN_CALLOUTS_PLAYERS ||
+    players.length > MAX_CALLOUTS_PLAYERS
+  ) {
+    throw new AppError(
+      `Callouts requires between ${MIN_CALLOUTS_PLAYERS} and ${MAX_CALLOUTS_PLAYERS} players`,
+      "INVALID_PLAYER_COUNT",
+      400,
+    );
+  }
+
+  const baseGame = createBaseGame(hostId, players);
+  const playerStates = buildBalancedPlayerStates(players, rotateFrom);
+
+  const game: Game = {
+    ...baseGame,
+    mode: "CODENAMES",
+    settings,
+    state: {
+      startingTeam: "ATTACK",
+      activeTeam: "ATTACK",
+      phase: "CLUE",
+      turnNumber: 0,
+      cards: [],
+      attackRemaining: 0,
+      defenseRemaining: 0,
+      guessesLeft: 0,
+      guessesMadeThisTurn: 0,
+      playerStates,
+      log: [],
+    },
+  };
+
+  return await saveGame(game);
+}
+
+export async function setCalloutsPlayerTeam(
+  actorId: string,
+  team: CalloutsTeam,
+  role: CalloutsRole,
+  targetPlayerId?: string,
+): Promise<Game> {
+  const actor = await getPlayerById(actorId);
+  if (!actor?.gameId) {
+    throw new AppError("Player is not in a game", "PLAYER_NOT_IN_GAME", 400);
+  }
+
+  const game = await getGameById(actor.gameId);
+  if (!game || game.mode !== "CODENAMES" || !game.state) {
+    throw new AppError("Callouts game not found", "GAME_NOT_FOUND", 404);
+  }
+
+  if (game.status !== "WAITING") {
+    throw new AppError(
+      "Cannot change teams after the game starts",
+      "GAME_ALREADY_STARTED",
+      400,
+    );
+  }
+
+  const targetId = targetPlayerId ?? actorId;
+  if (targetId !== actorId && game.hostId !== actorId) {
+    throw new AppError(
+      "Only the host can move other players",
+      "NOT_GAME_HOST",
+      403,
+    );
+  }
+
+  if (!game.players.some((p) => p.id === targetId)) {
+    throw new AppError("Target player not in game", "PLAYER_NOT_FOUND", 404);
+  }
+
+  if (role === "IGL") {
+    for (const [pid, state] of Object.entries(game.state.playerStates)) {
+      if (state.team === team && state.role === "IGL" && pid !== targetId) {
+        state.role = "OPERATIVE";
+      }
+    }
+  }
+
+  game.state.playerStates[targetId] = { team, role };
+  return await saveGame(game);
+}
+
+export async function randomizeCalloutsTeams(actorId: string): Promise<Game> {
+  const actor = await getPlayerById(actorId);
+  if (!actor?.gameId) {
+    throw new AppError("Player is not in a game", "PLAYER_NOT_IN_GAME", 400);
+  }
+
+  const game = await getGameById(actor.gameId);
+  if (!game || game.mode !== "CODENAMES" || !game.state) {
+    throw new AppError("Callouts game not found", "GAME_NOT_FOUND", 404);
+  }
+
+  if (game.status !== "WAITING") {
+    throw new AppError(
+      "Cannot randomize teams after the game starts",
+      "GAME_ALREADY_STARTED",
+      400,
+    );
+  }
+
+  if (game.hostId !== actorId) {
+    throw new AppError(
+      "Only the host can randomize teams",
+      "NOT_GAME_HOST",
+      403,
+    );
+  }
+
+  game.state.playerStates = buildBalancedPlayerStates(game.players);
+  return await saveGame(game);
+}
+
+export async function startCalloutsGame(
+  gameId: string,
+  hostId: string,
+): Promise<Game> {
+  const game = await getGameById(gameId);
+  if (!game || game.mode !== "CODENAMES" || !game.state) {
+    throw new AppError("Callouts game not found", "GAME_NOT_FOUND", 404);
+  }
+
+  if (game.status !== "WAITING") {
+    throw new AppError("Game has already started", "GAME_ALREADY_STARTED", 400);
+  }
+
+  if (game.hostId !== hostId) {
+    throw new AppError(
+      "Only the host can start the game",
+      "NOT_GAME_HOST",
+      403,
+    );
+  }
+
+  validateTeamsReady(game.players, game.state.playerStates);
+
+  const startingTeam: CalloutsTeam =
+    Math.random() < 0.5 ? "ATTACK" : "DEFENSE";
+  const cards = buildBoard(game.settings, startingTeam);
+
+  game.status = "PLAYING";
+  game.startedAt = Date.now();
+  game.state = {
+    ...game.state,
+    startingTeam,
+    activeTeam: startingTeam,
+    phase: "CLUE",
+    turnNumber: 1,
+    cards,
+    attackRemaining: startingTeam === "ATTACK" ? 9 : 8,
+    defenseRemaining: startingTeam === "DEFENSE" ? 9 : 8,
+    guessesLeft: 0,
+    guessesMadeThisTurn: 0,
+    log: [],
+  };
+
+  return await saveGame(game);
+}
+
+export async function giveCalloutsClue(
+  playerId: string,
+  word: string,
+  count: number,
+): Promise<Game> {
+  const player = await getPlayerById(playerId);
+  if (!player?.gameId) {
+    throw new AppError("Player is not in a game", "PLAYER_NOT_IN_GAME", 400);
+  }
+
+  const game = await getGameById(player.gameId);
+  if (!game || game.mode !== "CODENAMES" || !game.state) {
+    throw new AppError("Callouts game not found", "GAME_NOT_FOUND", 404);
+  }
+
+  if (game.status !== "PLAYING") {
+    throw new AppError("Game is not in progress", "GAME_NOT_IN_PROGRESS", 400);
+  }
+
+  const pState = game.state.playerStates[playerId];
+  if (!pState) {
+    throw new AppError("Player state not found", "PLAYER_STATE_NOT_FOUND", 404);
+  }
+
+  if (pState.team !== game.state.activeTeam) {
+    throw new AppError("It is not your team's turn", "NOT_YOUR_TURN", 400);
+  }
+
+  if (pState.role !== "IGL") {
+    throw new AppError("Only the team IGL can give a clue", "NOT_IGL", 403);
+  }
+
+  if (game.state.phase !== "CLUE") {
+    throw new AppError("Clue already given for this turn", "WRONG_PHASE", 400);
+  }
+
+  const cleanWord = word.trim();
+  const normalizedClue = normalizeWord(cleanWord);
+  if (!normalizedClue) {
+    throw new AppError("Clue must contain letters or numbers", "INVALID_CLUE", 400);
+  }
+
+  const collides = game.state.cards.some(
+    (card) => !card.revealed && normalizeWord(card.word) === normalizedClue,
+  );
+  if (collides) {
+    throw new AppError(
+      "Clue cannot match an unrevealed card on the board",
+      "CLUE_MATCHES_BOARD",
+      400,
+    );
+  }
+
+  const actorName =
+    game.players.find((p) => p.id === playerId)?.name ?? player.name;
+
+  game.state.currentClue = {
+    word: cleanWord.toUpperCase(),
+    count,
+    givenBy: playerId,
+    team: pState.team,
+    timestamp: Date.now(),
+  };
+  game.state.phase = "GUESS";
+  game.state.guessesLeft = count === 0 ? -1 : count + 1;
+  game.state.guessesMadeThisTurn = 0;
+
+  game.state.log.push({
+    id: generateId(8),
+    type: "CLUE",
+    team: pState.team,
+    actorId: playerId,
+    actorName,
+    clueWord: cleanWord.toUpperCase(),
+    clueCount: count,
+    timestamp: Date.now(),
+  });
+
+  return await saveGame(game);
+}
+
+function advanceCalloutsTurn(game: Game) {
+  if (game.mode !== "CODENAMES" || !game.state) return;
+  game.state.activeTeam = oppositeTeam(game.state.activeTeam);
+  game.state.phase = "CLUE";
+  game.state.turnNumber += 1;
+  delete game.state.currentClue;
+  game.state.guessesLeft = 0;
+  game.state.guessesMadeThisTurn = 0;
+}
+
+export async function finishCalloutsGame(
+  game: Game,
+  winnerTeam: CalloutsTeam,
+  reason: CalloutsResult["reason"],
+): Promise<Game> {
+  if (game.status === "FINISHED") {
+    return game;
+  }
+
+  if (game.mode !== "CODENAMES" || !game.state) {
+    throw new AppError("Invalid Callouts game", "GAME_NOT_FOUND", 404);
+  }
+
+  game.status = "FINISHED";
+  game.endedAt = Date.now();
+  game.state.result = {
+    result: "WIN",
+    winnerTeam,
+    reason,
+  };
+  game.state.log.push({
+    id: generateId(8),
+    type: "WIN",
+    team: winnerTeam,
+    timestamp: Date.now(),
+  });
+
+  const saved = await saveGame(game);
+  await saveGameToDB(saved);
+  return saved;
+}
+
+export async function revealCalloutsCard(
+  playerId: string,
+  cardIndex: number,
+): Promise<Game> {
+  const player = await getPlayerById(playerId);
+  if (!player?.gameId) {
+    throw new AppError("Player is not in a game", "PLAYER_NOT_IN_GAME", 400);
+  }
+
+  const game = await getGameById(player.gameId);
+  if (!game || game.mode !== "CODENAMES" || !game.state) {
+    throw new AppError("Callouts game not found", "GAME_NOT_FOUND", 404);
+  }
+
+  if (game.status !== "PLAYING") {
+    throw new AppError("Game is not in progress", "GAME_NOT_IN_PROGRESS", 400);
+  }
+
+  const pState = game.state.playerStates[playerId];
+  if (!pState) {
+    throw new AppError("Player state not found", "PLAYER_STATE_NOT_FOUND", 404);
+  }
+
+  if (pState.team !== game.state.activeTeam) {
+    throw new AppError("It is not your team's turn", "NOT_YOUR_TURN", 400);
+  }
+
+  if (pState.role !== "OPERATIVE") {
+    throw new AppError(
+      "Only Operatives can reveal cards",
+      "IGL_CANNOT_GUESS",
+      403,
+    );
+  }
+
+  if (game.state.phase !== "GUESS") {
+    throw new AppError("Wait for your IGL's clue first", "WRONG_PHASE", 400);
+  }
+
+  const card = game.state.cards[cardIndex];
+  if (!card) {
+    throw new AppError("Invalid card index", "INVALID_CARD", 400);
+  }
+
+  if (card.revealed) {
+    throw new AppError("Card is already revealed", "CARD_ALREADY_REVEALED", 400);
+  }
+
+  const actorName =
+    game.players.find((p) => p.id === playerId)?.name ?? player.name;
+
+  card.revealed = true;
+  card.revealedBy = playerId;
+  game.state.guessesMadeThisTurn += 1;
+
+  if (card.color === "ATTACK") {
+    game.state.attackRemaining = Math.max(0, game.state.attackRemaining - 1);
+  } else if (card.color === "DEFENSE") {
+    game.state.defenseRemaining = Math.max(0, game.state.defenseRemaining - 1);
+  }
+
+  game.state.log.push({
+    id: generateId(8),
+    type: "REVEAL",
+    team: pState.team,
+    actorId: playerId,
+    actorName,
+    cardWord: card.word,
+    cardColor: card.color,
+    timestamp: Date.now(),
+  });
+
+  if (card.color === "SPIKE") {
+    return await finishCalloutsGame(game, oppositeTeam(pState.team), "SPIKE");
+  }
+
+  if (game.state.attackRemaining === 0) {
+    return await finishCalloutsGame(game, "ATTACK", "ALL_FOUND");
+  }
+
+  if (game.state.defenseRemaining === 0) {
+    return await finishCalloutsGame(game, "DEFENSE", "ALL_FOUND");
+  }
+
+  if (card.color !== pState.team) {
+    advanceCalloutsTurn(game);
+    return await saveGame(game);
+  }
+
+  if (game.state.guessesLeft > 0) {
+    game.state.guessesLeft -= 1;
+    if (game.state.guessesLeft === 0) {
+      advanceCalloutsTurn(game);
+    }
+  }
+
+  return await saveGame(game);
+}
+
+export async function endCalloutsTurn(playerId: string): Promise<Game> {
+  const player = await getPlayerById(playerId);
+  if (!player?.gameId) {
+    throw new AppError("Player is not in a game", "PLAYER_NOT_IN_GAME", 400);
+  }
+
+  const game = await getGameById(player.gameId);
+  if (!game || game.mode !== "CODENAMES" || !game.state) {
+    throw new AppError("Callouts game not found", "GAME_NOT_FOUND", 404);
+  }
+
+  if (game.status !== "PLAYING") {
+    throw new AppError("Game is not in progress", "GAME_NOT_IN_PROGRESS", 400);
+  }
+
+  const pState = game.state.playerStates[playerId];
+  if (!pState) {
+    throw new AppError("Player state not found", "PLAYER_STATE_NOT_FOUND", 404);
+  }
+
+  if (pState.team !== game.state.activeTeam) {
+    throw new AppError("It is not your team's turn", "NOT_YOUR_TURN", 400);
+  }
+
+  if (pState.role !== "OPERATIVE") {
+    throw new AppError(
+      "Only Operatives can end the guessing turn",
+      "IGL_CANNOT_END_TURN",
+      403,
+    );
+  }
+
+  if (game.state.phase !== "GUESS") {
+    throw new AppError("No active guessing turn to end", "WRONG_PHASE", 400);
+  }
+
+  if (game.state.guessesMadeThisTurn < 1) {
+    throw new AppError(
+      "Flip at least one card before ending your turn",
+      "MUST_GUESS_ONCE",
+      400,
+    );
+  }
+
+  const actorName =
+    game.players.find((p) => p.id === playerId)?.name ?? player.name;
+
+  game.state.log.push({
+    id: generateId(8),
+    type: "TURN_END",
+    team: pState.team,
+    actorId: playerId,
+    actorName,
+    timestamp: Date.now(),
+  });
+
+  advanceCalloutsTurn(game);
+  return await saveGame(game);
+}

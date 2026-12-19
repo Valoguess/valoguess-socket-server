@@ -1,5 +1,6 @@
 import type { BaseGame, Game, GamePlayer } from "./types.js";
 import { finishGame as finishGuessAgentGame } from "../guess-agent/service.js";
+import { finishCalloutsGame } from "../callouts/service.js";
 import { clearGameTimers } from "../guess-agent/timer.js";
 
 import { redis } from "@/setup/redis.js";
@@ -71,6 +72,30 @@ export async function leaveGame(gameId: string, playerId: string) {
     switch (game.mode) {
       case "GUESS_AGENT":
         return await finishGuessAgentGame(game, remainingPlayer.id);
+      case "CODENAMES": {
+        if (game.state) {
+          const leaverState = game.state.playerStates[playerId];
+          const remaining = game.players.filter((p) => p.id !== playerId);
+          const attackLeft = remaining.filter(
+            (p) => game.state?.playerStates[p.id]?.team === "ATTACK",
+          );
+          const defenseLeft = remaining.filter(
+            (p) => game.state?.playerStates[p.id]?.team === "DEFENSE",
+          );
+          if (attackLeft.length === 0 || defenseLeft.length === 0) {
+            const winnerTeam =
+              leaverState?.team === "ATTACK" ? "DEFENSE" : "ATTACK";
+            return await finishCalloutsGame(game, winnerTeam, "FORFEIT");
+          }
+          game.players.splice(playerIndex, 1);
+          if (game.hostId === playerId && game.players.length > 0) {
+            game.hostId = game.players[0]!.id;
+          }
+          delete game.state.playerStates[playerId];
+          return await saveGame(game);
+        }
+        return null;
+      }
     }
   }
 

@@ -3,6 +3,10 @@ import type {
   GuessAgentSettings,
   GuessAgentState,
 } from "../guess-agent/types.js";
+import type {
+  CalloutsSettings,
+  CalloutsState,
+} from "../callouts/types.js";
 
 export type GameMode = typeof gameModeEnum.enumValues[number];
 export type GameStatus = "WAITING" | "STARTING" | "PLAYING" | "FINISHED";
@@ -31,19 +35,14 @@ export interface BaseGame {
 
 export type GameData =
   | {
-    mode: "GUESS_AGENT";
-    settings: GuessAgentSettings;
-    state?: GuessAgentState;
-  };
-// | {
-//     mode: "CODENAMES";
-//     settings: CodenamesSettings;
-//     state: CodenamesState;
-//   }
-// | {
-//     mode: "IMPOSTER";
-//     settings: ImposterSettings;
-//     state: ImposterState;
-//   };
+      mode: "GUESS_AGENT";
+      settings: GuessAgentSettings;
+      state?: GuessAgentState;
+    }
+  | {
+      mode: "CODENAMES";
+      settings: CalloutsSettings;
+      state?: CalloutsState;
+    };
 
 export type Game = BaseGame & GameData;

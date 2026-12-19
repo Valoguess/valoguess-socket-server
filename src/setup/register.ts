@@ -4,6 +4,7 @@ import { playerListener } from "@/modules/player/listener.js";
 import { partyListener } from "@/modules/party/listener.js";
 import { friendsListener } from "@/modules/friends/listener.js";
 import { guessAgentGameListener } from "@/modules/game/guess-agent/listener.js";
+import { calloutsGameListener } from "@/modules/game/callouts/listener.js";
 
 export function registerHandlers(io: SocketServer, socket: Socket) {
   // ==== GLOBAL LISTENERS ====
@@ -19,4 +20,8 @@ export function registerHandlers(io: SocketServer, socket: Socket) {
   // ==== GUESS THE AGENT ====
   
   guessAgentGameListener(io, socket);
+
+  // ==== CALLOUTS (CODENAMES) ====
+
+  calloutsGameListener(io, socket);
 }

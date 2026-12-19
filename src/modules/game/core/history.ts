@@ -12,9 +12,10 @@ export async function saveGameToDB(game: Game) {
       switch (game.mode) {
         case "GUESS_AGENT":
           return prepareGuessAgentHistory(game);
-
+        case "CODENAMES":
+          return prepareCalloutsHistory(game);
         default:
-          throw new Error(`History preparation not implemented for ${game.mode}`);
+          throw new Error(`History preparation not implemented`);
       }
     })();
 
@@ -22,8 +23,8 @@ export async function saveGameToDB(game: Game) {
       const gameRecord = await tx.insert(gameSchema).values({
         mode: game.mode,
         hostId: game.hostId,
-        settings: game.settings,
-        summary: history.summary,
+        settings: game.settings as Record<string, unknown>,
+        summary: history.summary as Record<string, unknown>,
         startedAt: new Date(game.startedAt!),
         endedAt: new Date(game.endedAt!),
         createdAt: new Date(game.createdAt),
@@ -99,6 +100,51 @@ export function prepareGuessAgentHistory(game: Game) {
                   0,
                   game.settings.maxGuesses - playerState.guessesRemaining,
                 )),
+        },
+      };
+    }),
+  };
+}
+
+export function prepareCalloutsHistory(game: Game) {
+  if (game.mode !== "CODENAMES") {
+    throw new Error("Invalid game mode");
+  }
+
+  const state = game.state;
+  if (!state?.result) {
+    throw new Error("Callouts game has no final result");
+  }
+
+  const { result } = state;
+
+  return {
+    summary: {
+      result: result.result,
+      winnerTeam: result.winnerTeam,
+      reason: result.reason,
+      startingTeam: state.startingTeam,
+      attackRemaining: state.attackRemaining,
+      defenseRemaining: state.defenseRemaining,
+      turnNumber: state.turnNumber,
+    },
+
+    players: game.players.map((player) => {
+      const pState = state.playerStates[player.id];
+      const team = pState?.team ?? "ATTACK";
+      const role = pState?.role ?? "OPERATIVE";
+      const outcome: "WIN" | "LOSS" =
+        team === result.winnerTeam ? "WIN" : "LOSS";
+
+      return {
+        userId: player.id,
+        name: player.name,
+        outcome,
+        details: {
+          team,
+          role,
+          winnerTeam: result.winnerTeam,
+          reason: result.reason,
         },
       };
     }),

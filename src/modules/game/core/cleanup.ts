@@ -20,11 +20,13 @@ export async function cleanupGame(gameIdentifier: string | Game, io?: Server) {
     clearGameTimers(game.id);
     const playerIds = game.players.map((player) => player.id);
 
-    const winnerId = game.state?.result?.winnerId;
-    if (winnerId) {
-      const updatedParty = await recordSeriesWin(playerIds, winnerId);
-      if (updatedParty && io) {
-        io.to(updatedParty.id).emit(ServerEvents.PARTY_SYNC, updatedParty);
+    if (game.mode === "GUESS_AGENT") {
+      const winnerId = game.state?.result?.winnerId;
+      if (winnerId) {
+        const updatedParty = await recordSeriesWin(playerIds, winnerId);
+        if (updatedParty && io) {
+          io.to(updatedParty.id).emit(ServerEvents.PARTY_SYNC, updatedParty);
+        }
       }
     }
 
