@@ -107,6 +107,16 @@ export async function updatePlayerParty(
   await savePlayer(player);
 }
 
+export async function updatePlayerName(playerId: string, name: string) {
+  const player = await getPlayerById(playerId);
+  if (!player) {
+    throw new AppError("Player not found", "PLAYER_NOT_FOUND", 404);
+  }
+
+  player.name = name;
+  return await savePlayer(player);
+}
+
 export async function getFriendsWithPresence(playerId: string) {
   const friends = await getFriends(playerId);
 

@@ -2,6 +2,7 @@ export const ClientEvents = {
   // ==== PLAYER EVENTS ====
 
   PLAYER_HEARTBEAT: "player:heartbeat",
+  PLAYER_UPDATE_NAME: "player:update-name",
 
   // ==== FRIEND EVENTS ====
 
