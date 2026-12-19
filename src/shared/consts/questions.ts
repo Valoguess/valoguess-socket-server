@@ -516,4 +516,100 @@ export const QUESTIONS: Record<QuestionId, Question> = {
     description:
       "Does the Agent's ultimate do something distinctive beyond simply dealing damage or providing a typical combat benefit?",
   },
+
+  "is-radiant": {
+    label: "Is a Radiant",
+    category: "unique",
+    difficulty: "high",
+    description:
+      "Does the Agent have innate Radiant powers rather than relying purely on gear or technology?",
+  },
+
+  "was-original-launch-agent": {
+    label: "Original 2020 Launch Agent",
+    category: "unique",
+    difficulty: "high",
+    description:
+      "Was the Agent playable when VALORANT launched in June 2020?",
+  },
+
+  "released-after-2022": {
+    label: "Released After 2022",
+    category: "unique",
+    difficulty: "high",
+    description:
+      "Was the Agent released in 2023 or later?",
+  },
+
+  "from-asia-pacific": {
+    label: "From Asia-Pacific",
+    category: "unique",
+    difficulty: "high",
+    description:
+      "Does the Agent originate from the Asia-Pacific region?",
+  },
+
+  "from-europe": {
+    label: "From Europe",
+    category: "unique",
+    difficulty: "high",
+    description:
+      "Does the Agent originate from Europe?",
+  },
+
+  "from-americas": {
+    label: "From the Americas",
+    category: "unique",
+    difficulty: "high",
+    description:
+      "Does the Agent originate from North, Central, or South America?",
+  },
+
+  "has-a-flash": {
+    label: "Has a Flash or Nearsight",
+    category: "utility",
+    difficulty: "medium",
+    description:
+      "Does the Agent have an ability that blinds or nearsights enemies?",
+  },
+
+  "has-a-rechargeable-smoke": {
+    label: "Has a Rechargeable Smoke",
+    category: "control",
+    difficulty: "high",
+    description:
+      "Can the Agent's smoke recharge on a cooldown during the same round?",
+  },
+
+  "has-a-molly": {
+    label: "Has a Molly or Ground Hazard",
+    category: "offense",
+    difficulty: "medium",
+    description:
+      "Does the Agent have a ground-based damage zone like a molly, acid pool, or nano swarm?",
+  },
+
+  "has-signature-movement": {
+    label: "Signature Moves the Agent",
+    category: "mobility",
+    difficulty: "high",
+    description:
+      "Does the Agent's signature (E) ability dash, teleport, jump, or reposition them?",
+  },
+
+  "ultimate-is-a-weapon": {
+    label: "Ultimate Equips a Weapon",
+    category: "offense",
+    difficulty: "high",
+    description:
+      "Does the Agent's ultimate equip a special weapon to fire manually?",
+  },
+
+  "has-post-plant-lineup": {
+    label: "Known for Post-Plant Lineups",
+    category: "utility",
+    difficulty: "high",
+    description:
+      "Is the Agent commonly played for projectile lineups to delay defusing the Spike?",
+  },
 };

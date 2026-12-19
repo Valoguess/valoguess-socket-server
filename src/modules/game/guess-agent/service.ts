@@ -1,4 +1,4 @@
-import type { GuessAgentSettings } from "./types.js";
+import type { GuessAgentDifficulty, GuessAgentSettings } from "./types.js";
 import type { Game, GamePlayer } from "../core/types.js";
 import { createBaseGame, getGameById, saveGame } from "../core/service.js";
 import {
@@ -31,28 +31,74 @@ function shuffle<T>(array: T[]): T[] {
   return result;
 }
 
-export function selectQuestionIds(count: number): QuestionId[] {
-  const questionsByDifficulty: Record<QuestionDifficulty, QuestionId[]> = {
+const DECK_RATIOS: Record<
+  GuessAgentDifficulty,
+  { low: number; medium: number; high: number; fillOrder: QuestionDifficulty[] }
+> = {
+  EASY: {
+    low: 0.8,
+    medium: 0.2,
+    high: 0,
+    fillOrder: ["low", "medium", "high"],
+  },
+  BALANCED: {
+    low: DIFFICULTY_PERCENTAGES.low,
+    medium: DIFFICULTY_PERCENTAGES.medium,
+    high: DIFFICULTY_PERCENTAGES.high,
+    fillOrder: ["medium", "low", "high"],
+  },
+  HARD: {
+    low: 0.1,
+    medium: 0.25,
+    high: 0.65,
+    fillOrder: ["high", "medium", "low"],
+  },
+};
+
+export function selectQuestionIds(
+  count: number,
+  difficulty: GuessAgentDifficulty = "BALANCED",
+): QuestionId[] {
+  const pools: Record<QuestionDifficulty, QuestionId[]> = {
     low: [],
     medium: [],
     high: [],
   };
 
   for (const [id, question] of Object.entries(QUESTIONS)) {
-    questionsByDifficulty[question.difficulty].push(id);
+    pools[question.difficulty].push(id);
   }
 
-  const lowCount = Math.round(count * DIFFICULTY_PERCENTAGES.low);
-  const mediumCount = Math.round(count * DIFFICULTY_PERCENTAGES.medium);
-  const highCount = count - lowCount - mediumCount;
+  pools.low = shuffle(pools.low);
+  pools.medium = shuffle(pools.medium);
+  pools.high = shuffle(pools.high);
 
-  const selected: QuestionId[] = [
-    ...shuffle(questionsByDifficulty.low).slice(0, lowCount),
-    ...shuffle(questionsByDifficulty.medium).slice(0, mediumCount),
-    ...shuffle(questionsByDifficulty.high).slice(0, highCount),
-  ];
+  const ratio = DECK_RATIOS[difficulty] ?? DECK_RATIOS.BALANCED;
+  const lowCount = Math.round(count * ratio.low);
+  const mediumCount = Math.round(count * ratio.medium);
+  const highCount = Math.max(0, count - lowCount - mediumCount);
 
-  return shuffle(selected);
+  const selectedSet = new Set<QuestionId>();
+  const take = (bucket: QuestionDifficulty, amount: number) => {
+    for (const id of pools[bucket]) {
+      if (amount <= 0 || selectedSet.size >= count) break;
+      if (!selectedSet.has(id)) {
+        selectedSet.add(id);
+        amount--;
+      }
+    }
+  };
+
+  take("low", lowCount);
+  take("medium", mediumCount);
+  take("high", highCount);
+
+  for (const bucket of ratio.fillOrder) {
+    if (selectedSet.size >= count) break;
+    take(bucket, count - selectedSet.size);
+  }
+
+  return shuffle(Array.from(selectedSet));
 }
 
 export async function createGuessAgentGame(
@@ -173,7 +219,10 @@ export async function beginGuessAgentGame(
   }
 
   if (game.settings.questionMode === "PRESET") {
-    const questionPool = selectQuestionIds(game.settings.questionCount);
+    const questionPool = selectQuestionIds(
+      game.settings.questionCount,
+      game.settings.difficulty ?? "BALANCED",
+    );
     const currentTurn =
       game.players[Math.floor(Math.random() * game.players.length)]!.id;
 

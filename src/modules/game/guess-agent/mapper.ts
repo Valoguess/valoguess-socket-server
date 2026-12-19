@@ -44,6 +44,7 @@ export interface GuessAgentGameDTO {
     questionCount: number;
     timePerRound: number;
     questionMode: "PRESET" | "FREEFORM";
+    difficulty?: "EASY" | "BALANCED" | "HARD";
   };
 
   state?: GuessAgentStateDTO;

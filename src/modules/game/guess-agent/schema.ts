@@ -3,6 +3,7 @@ import * as z from "zod";
 export const GuessAgentSettingsSchema = z
   .object({
     questionMode: z.enum(["PRESET", "FREEFORM"]),
+    difficulty: z.enum(["EASY", "BALANCED", "HARD"]).default("BALANCED"),
 
     maxNos: z
       .number()

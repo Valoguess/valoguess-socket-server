@@ -2,8 +2,14 @@ export type GuessAgentQuestionMode =
   | "PRESET"
   | "FREEFORM";
 
+export type GuessAgentDifficulty =
+  | "EASY"
+  | "BALANCED"
+  | "HARD";
+
 export type GuessAgentSettings = {
   questionMode: GuessAgentQuestionMode;
+  difficulty?: GuessAgentDifficulty;
 
   maxNos: number;
   maxGuesses: number;
@@ -14,6 +20,7 @@ export type GuessAgentSettings = {
 
 export const DefaultGuessAgentSettings: GuessAgentSettings = {
   questionMode: "PRESET",
+  difficulty: "BALANCED",
 
   maxNos: 5,
   maxGuesses: 1,
