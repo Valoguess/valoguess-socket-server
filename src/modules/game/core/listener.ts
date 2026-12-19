@@ -145,14 +145,23 @@ export function gameCoreListener(io: Server, socket: Socket) {
 
       const mode = party.lastGameMode ?? "GUESS_AGENT";
       switch (mode) {
-        case "GUESS_AGENT":
-          await launchGuessAgentGame(
+        case "GUESS_AGENT": {
+          const game = await launchGuessAgentGame(
             io,
             party,
             currPlayerId,
             party.lastGameSettings ?? DefaultGuessAgentSettings,
           );
+          const updatedGame = await startGuessAgentGame(game.id, currPlayerId);
+          emitGameToPlayers(io, updatedGame);
+
+          const timeUntilStart = Math.max(
+            0,
+            (updatedGame.startingEndsAt ?? Date.now() + 5000) - Date.now(),
+          );
+          startGameStartTimer(updatedGame.id, currPlayerId, timeUntilStart);
           break;
+        }
         default:
           throw new AppError("Invalid game mode", "INVALID_GAME_MODE");
       }
