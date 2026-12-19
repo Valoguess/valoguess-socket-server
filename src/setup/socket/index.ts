@@ -39,9 +39,17 @@ export function createSocketServer(server: Server) {
 
   io.use(setSocketData);
 
-  io.on("connection", async (socket: Socket) => {
+  io.on("connection", (socket: Socket) => {
+    const ready = handleConnection(io, socket);
+
+    socket.use((_packet, next) => {
+      ready.then(
+        () => next(),
+        (err) => next(err instanceof Error ? err : new Error("Connection init failed")),
+      );
+    });
+
     initRateLimiter(socket);
-    await handleConnection(io, socket);
     registerHandlers(io, socket);
 
     socket.on(
@@ -50,6 +58,7 @@ export function createSocketServer(server: Server) {
     );
 
     socket.on("disconnecting", async () => {
+      await ready.catch(() => {});
       await handleDisconnect(io, socket);
     });
   });
