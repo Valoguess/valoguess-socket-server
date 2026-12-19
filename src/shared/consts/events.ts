@@ -28,6 +28,7 @@ export const ClientEvents = {
   GAME_CREATE: "game:create",
   GAME_START: "game:start",
   GAME_LEAVE: "game:leave",
+  GAME_REMATCH: "game:rematch",
 
   // ==== GUESs AGENT SPECIFIC GAME EVENTS ====
 

@@ -36,4 +36,9 @@ export const RATE_LIMITS: Partial<Record<string, TokenBucketConfig>> = {
     maxTokens: 3,
     refillRate: 0.5,
   },
+
+  [ClientEvents.GAME_REMATCH]: {
+    maxTokens: 2,
+    refillRate: 0.5,
+  },
 };

@@ -10,12 +10,66 @@ import {
   createGuessAgentGame,
   startGuessAgentGame,
 } from "../guess-agent/service.js";
+import {
+  DefaultGuessAgentSettings,
+  type GuessAgentSettings,
+} from "../guess-agent/types.js";
 
 import { AppError } from "@/shared/utils/error.js";
-import { getPartyById } from "@/modules/party/service.js";
+import { getPartyById, saveParty } from "@/modules/party/service.js";
+import type { Party } from "@/modules/party/types.js";
 import { asyncHandler } from "@/shared/utils/asyncHandler.js";
 import { ClientEvents, ServerEvents } from "@/shared/consts/events.js";
 import { getPlayerById, updatePlayersGame } from "@/modules/player/service.js";
+
+async function launchGuessAgentGame(
+  io: Server,
+  party: Party,
+  hostId: string,
+  settings: GuessAgentSettings,
+) {
+  if (party.members.length !== 2) {
+    throw new AppError(
+      "Guess Agent mode requires exactly 2 players",
+      "INVALID_PLAYER_COUNT",
+    );
+  }
+
+  for (const member of party.members) {
+    const memberState = await getPlayerById(member.id);
+    if (memberState?.gameId) {
+      const existing = await getGameById(memberState.gameId);
+      if (existing && existing.status !== "FINISHED") {
+        throw new AppError(
+          "A player is already in an active game",
+          "PLAYER_IN_GAME",
+          400,
+        );
+      }
+    }
+  }
+
+  const game = await createGuessAgentGame(hostId, party.members, settings);
+
+  party.lastGameMode = "GUESS_AGENT";
+  party.lastGameSettings = game.settings;
+  await saveParty(party);
+
+  await updatePlayersGame(
+    party.members.map((member) => member.id),
+    game.id,
+  );
+
+  for (const gamePlayer of game.players) {
+    const memberSocket = io.sockets.sockets.get(gamePlayer.socketId);
+    if (memberSocket) {
+      memberSocket.join(game.id);
+    }
+  }
+
+  emitGameToPlayers(io, game);
+  return game;
+}
 
 export function gameCoreListener(io: Server, socket: Socket) {
   socket.on(
@@ -49,36 +103,55 @@ export function gameCoreListener(io: Server, socket: Socket) {
         );
       }
 
-      let game;
-
       switch (mode) {
         case "GUESS_AGENT":
-          if (party.members.length !== 2) {
-            throw new AppError(
-              "Guess Agent mode requires exactly 2 players",
-              "INVALID_PLAYER_COUNT",
-            );
-          }
+          await launchGuessAgentGame(io, party, currPlayerId, settings);
+          break;
+        default:
+          throw new AppError("Invalid game mode", "INVALID_GAME_MODE");
+      }
+    }),
+  );
 
-          game = await createGuessAgentGame(
+  socket.on(
+    ClientEvents.GAME_REMATCH,
+    asyncHandler(socket, async () => {
+      const currPlayerId = socket.data.id;
+      const player = await getPlayerById(currPlayerId);
+      if (!player) {
+        throw new AppError("Player not found", "PLAYER_NOT_FOUND", 404);
+      }
+
+      if (!player.partyId) {
+        throw new AppError(
+          "Player is not in a party",
+          "PLAYER_NOT_IN_PARTY",
+          400,
+        );
+      }
+
+      const party = await getPartyById(player.partyId);
+      if (!party) {
+        throw new AppError("Party not found", "PARTY_NOT_FOUND", 404);
+      }
+
+      if (party.leaderId !== currPlayerId) {
+        throw new AppError(
+          "Only the party leader can start a rematch",
+          "NOT_PARTY_LEADER",
+          403,
+        );
+      }
+
+      const mode = party.lastGameMode ?? "GUESS_AGENT";
+      switch (mode) {
+        case "GUESS_AGENT":
+          await launchGuessAgentGame(
+            io,
+            party,
             currPlayerId,
-            party.members,
-            settings,
+            party.lastGameSettings ?? DefaultGuessAgentSettings,
           );
-
-          await updatePlayersGame(
-            party.members.map((member) => member.id),
-            game.id,
-          );
-
-          for (const gamePlayer of game.players) {
-            const memberSocket = io.sockets.sockets.get(gamePlayer.socketId);
-            if (memberSocket) {
-              memberSocket.join(game.id);
-            }
-          }
-
-          emitGameToPlayers(io, game);
           break;
         default:
           throw new AppError("Invalid game mode", "INVALID_GAME_MODE");
