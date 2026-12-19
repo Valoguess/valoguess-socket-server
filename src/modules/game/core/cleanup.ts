@@ -1,9 +1,12 @@
+import type { Server } from "socket.io";
 import type { Game } from "./types.js";
 import { getGameById, deleteGame } from "./service.js";
 import { clearGameTimers } from "../guess-agent/timer.js";
 import { updatePlayersGame } from "@/modules/player/service.js";
+import { recordSeriesWin } from "@/modules/party/service.js";
+import { ServerEvents } from "@/shared/consts/events.js";
 
-export async function cleanupGame(gameIdentifier: string | Game) {
+export async function cleanupGame(gameIdentifier: string | Game, io?: Server) {
   try {
     const game =
       typeof gameIdentifier === "string"
@@ -16,6 +19,14 @@ export async function cleanupGame(gameIdentifier: string | Game) {
 
     clearGameTimers(game.id);
     const playerIds = game.players.map((player) => player.id);
+
+    const winnerId = game.state?.result?.winnerId;
+    if (winnerId) {
+      const updatedParty = await recordSeriesWin(playerIds, winnerId);
+      if (updatedParty && io) {
+        io.to(updatedParty.id).emit(ServerEvents.PARTY_SYNC, updatedParty);
+      }
+    }
 
     await updatePlayersGame(playerIds, null);
     await deleteGame(game.id);

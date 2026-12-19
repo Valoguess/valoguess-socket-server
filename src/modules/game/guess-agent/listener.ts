@@ -56,7 +56,7 @@ export function guessAgentGameListener(io: Server, socket: Socket) {
       );
 
       if (game.status === "FINISHED") {
-        await cleanupGame(game);
+        await cleanupGame(game, io);
       }
     }),
   );

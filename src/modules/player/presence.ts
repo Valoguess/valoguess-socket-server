@@ -209,7 +209,7 @@ async function handlePlayerInactive(io: Server, playerId: string) {
                 );
               }
               if (updatedGame.status === "FINISHED") {
-                await cleanupGame(updatedGame);
+                await cleanupGame(updatedGame, io);
               }
             } else {
               for (const otherPlayer of game.players) {

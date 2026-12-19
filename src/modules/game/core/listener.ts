@@ -265,7 +265,7 @@ export function gameCoreListener(io: Server, socket: Socket) {
         }
 
         if (game.status === "FINISHED") {
-          await cleanupGame(game);
+          await cleanupGame(game, io);
         }
       } else if (existingGame) {
         for (const otherPlayer of existingGame.players) {

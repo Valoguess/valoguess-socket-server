@@ -44,6 +44,7 @@ export async function createParty(leader: PartyMember) {
     id: partyId,
     leaderId: leader.id,
     members: [leader],
+    seriesScore: {},
   };
 
   return await saveParty(party);
@@ -63,6 +64,7 @@ export async function leaveParty(partyId: string, playerId: string) {
   }
 
   party.members.splice(playerIndex, 1);
+  party.seriesScore = {};
 
   if (party.leaderId === playerId && party.members.length > 0) {
     party.leaderId = party.members[0]!.id;
@@ -205,6 +207,7 @@ export async function acceptPartyInvite(partyId: string, playerId: string) {
   };
 
   party.members.push(partyMember);
+  party.seriesScore = {};
   await updatePlayerParty(player.id, party.id);
 
   const savedParty = await saveParty(party);
@@ -260,6 +263,7 @@ export async function kickPlayerFromParty(
   party.members = party.members.filter(
     (member) => member.id !== kickedPlayerId,
   );
+  party.seriesScore = {};
 
   kickedPlayer.partyId = null;
 
@@ -269,4 +273,30 @@ export async function kickPlayerFromParty(
   ]);
 
   return { updatedParty, kickedPlayerSocketId: updatedPlayer.socketId };
+}
+
+export async function recordSeriesWin(
+  playerIds: string[],
+  winnerId: string,
+): Promise<Party | null> {
+  const player = await getPlayerById(winnerId);
+  if (!player?.partyId) {
+    return null;
+  }
+
+  const party = await getPartyById(player.partyId);
+  if (!party) {
+    return null;
+  }
+
+  const memberIds = new Set(party.members.map((m) => m.id));
+  if (!playerIds.every((id) => memberIds.has(id))) {
+    return null;
+  }
+
+  const nextScore: Record<string, number> = { ...(party.seriesScore ?? {}) };
+  nextScore[winnerId] = (nextScore[winnerId] ?? 0) + 1;
+  party.seriesScore = nextScore;
+
+  return await saveParty(party);
 }
