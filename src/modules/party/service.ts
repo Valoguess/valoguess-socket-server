@@ -13,6 +13,7 @@ import { generateId } from "@/shared/utils/generateId.js";
 
 const PARTY_PREFIX = "party:";
 const PARTY_TTL = 60 * 30 // 30 mins
+const MAX_PARTY_SIZE = 2;
 
 const partyKey = (partyId: string) => `${PARTY_PREFIX}${partyId}`;
 
@@ -85,13 +86,13 @@ export async function reconnectPlayerToParty(
   const party = await getPartyById(partyId);
 
   if (!party) {
-    throw new AppError("Party not found", "PARTY_NOT_FOUND", 404);
+    return null;
   }
 
   const player = party.members.find((p) => p.id === playerId);
 
   if (!player) {
-    throw new AppError("Player not found in party", "PLAYER_NOT_FOUND", 404);
+    return null;
   }
 
   player.socketId = socketId;
@@ -154,13 +155,47 @@ export async function acceptPartyInvite(partyId: string, playerId: string) {
   if (!player) {
     throw new AppError("Player not found", "PLAYER_NOT_FOUND", 404);
   }
-  if (player.partyId != null) {
-    await leaveParty(player.partyId, player.id);
+
+  if (player.gameId) {
+    throw new AppError(
+      "Cannot join a party while in a game",
+      "PLAYER_IN_GAME",
+      400,
+    );
   }
 
   const party = await getPartyById(partyId);
   if (!party) {
     throw new AppError("Party not found", "PARTY_NOT_FOUND", 404);
+  }
+
+  if (party.members.some((member) => member.id === player.id)) {
+    return { party, previousPartyId: null, previousParty: null };
+  }
+
+  if (party.members.length >= MAX_PARTY_SIZE) {
+    throw new AppError("Party is full", "PARTY_FULL", 400);
+  }
+
+  const hostState = await getPlayerById(party.leaderId);
+  if (hostState?.gameId) {
+    throw new AppError(
+      "Party is currently in a game",
+      "PARTY_IN_GAME",
+      400,
+    );
+  }
+
+  let previousPartyId: string | null = null;
+  let previousParty: Party | null = null;
+
+  if (player.partyId && player.partyId !== party.id) {
+    previousPartyId = player.partyId;
+    try {
+      previousParty = await leaveParty(player.partyId, player.id);
+    } catch {
+      previousParty = null;
+    }
   }
 
   const partyMember = {
@@ -172,13 +207,22 @@ export async function acceptPartyInvite(partyId: string, playerId: string) {
   party.members.push(partyMember);
   await updatePlayerParty(player.id, party.id);
 
-  return await saveParty(party);
+  const savedParty = await saveParty(party);
+  return { party: savedParty, previousPartyId, previousParty };
 }
 
 export async function kickPlayerFromParty(
   currPlayerId: string,
   kickedPlayerId: string,
 ) {
+  if (currPlayerId === kickedPlayerId) {
+    throw new AppError(
+      "You cannot kick yourself from the party",
+      "CANNOT_KICK_SELF",
+      400,
+    );
+  }
+
   const currPlayer = await getPlayerById(currPlayerId);
   if (!currPlayer) {
     throw new AppError("Player not found", "PLAYER_NOT_FOUND", 404);

@@ -2,10 +2,11 @@ import type { Server, Socket } from "socket.io";
 
 import { createGameSchema } from "./schema.js";
 import { getGameById, leaveGame } from "./service.js";
-import { guessAgentMapper } from "../guess-agent/mapper.js";
+import { cleanupGame } from "./cleanup.js";
+import { emitGameToPlayers, guessAgentMapper } from "../guess-agent/mapper.js";
+import { startGameStartTimer } from "../guess-agent/timer.js";
 
 import {
-  beginGuessAgentGame,
   createGuessAgentGame,
   startGuessAgentGame,
 } from "../guess-agent/service.js";
@@ -65,28 +66,29 @@ export function gameCoreListener(io: Server, socket: Socket) {
             settings,
           );
 
-          for (const player of game.players) {
-            io.to(player.socketId).emit(
-              ServerEvents.GAME_SYNC,
-              guessAgentMapper(game, player.id),
-            );
+          await updatePlayersGame(
+            party.members.map((member) => member.id),
+            game.id,
+          );
+
+          for (const gamePlayer of game.players) {
+            const memberSocket = io.sockets.sockets.get(gamePlayer.socketId);
+            if (memberSocket) {
+              memberSocket.join(game.id);
+            }
           }
 
+          emitGameToPlayers(io, game);
           break;
         default:
           throw new AppError("Invalid game mode", "INVALID_GAME_MODE");
       }
-
-      await updatePlayersGame(
-        party.members.map((member) => member.id),
-        game.id,
-      );
     }),
   );
 
   socket.on(
     ClientEvents.GAME_START,
-    asyncHandler(socket, async (payload) => {
+    asyncHandler(socket, async () => {
       const currPlayerId = socket.data.id;
       const player = await getPlayerById(currPlayerId);
       if (!player) {
@@ -124,37 +126,20 @@ export function gameCoreListener(io: Server, socket: Socket) {
       }
 
       switch (game.mode) {
-        case "GUESS_AGENT":
+        case "GUESS_AGENT": {
           const updatedGame = await startGuessAgentGame(
             player.gameId,
             currPlayerId,
           );
-          for (const player of updatedGame.players) {
-            io.to(player.socketId).emit(
-              ServerEvents.GAME_SYNC,
-              guessAgentMapper(updatedGame, player.id),
-            );
-          }
+          emitGameToPlayers(io, updatedGame);
 
-          const timeUntilStart = updatedGame.startingEndsAt! - Date.now();
-
-          setTimeout(
-            async () => {
-              const startingGame = await beginGuessAgentGame(
-                updatedGame,
-                currPlayerId,
-              );
-              for (const player of startingGame.players) {
-                io.to(player.socketId).emit(
-                  ServerEvents.GAME_SYNC,
-                  guessAgentMapper(startingGame, player.id),
-                );
-              }
-            },
-            timeUntilStart ? timeUntilStart : 5000,
+          const timeUntilStart = Math.max(
+            0,
+            (updatedGame.startingEndsAt ?? Date.now() + 5000) - Date.now(),
           );
-
+          startGameStartTimer(updatedGame.id, currPlayerId, timeUntilStart);
           break;
+        }
         default:
           throw new AppError("Invalid game mode", "INVALID_GAME_MODE");
       }
@@ -178,15 +163,33 @@ export function gameCoreListener(io: Server, socket: Socket) {
         );
       }
 
-      const game = await leaveGame(player.gameId, player.id);
+      const gameId = player.gameId;
+      const existingGame = await getGameById(gameId);
+      const game = await leaveGame(gameId, player.id);
+
+      socket.leave(gameId);
       io.to(socket.id).emit(ServerEvents.GAME_SYNC, null);
 
       if (game) {
-        for (const player of game.players) {
-          io.to(player.socketId).emit(
-            ServerEvents.GAME_SYNC,
-            guessAgentMapper(game, player.id),
+        for (const remainingPlayer of game.players) {
+          if (remainingPlayer.id === player.id) continue;
+          if (!remainingPlayer.socketId) continue;
+          io.to(remainingPlayer.socketId).emit(
+            game.status === "FINISHED"
+              ? ServerEvents.GAME_END
+              : ServerEvents.GAME_SYNC,
+            guessAgentMapper(game, remainingPlayer.id),
           );
+        }
+
+        if (game.status === "FINISHED") {
+          await cleanupGame(game);
+        }
+      } else if (existingGame) {
+        for (const otherPlayer of existingGame.players) {
+          if (otherPlayer.id === player.id) continue;
+          if (!otherPlayer.socketId) continue;
+          io.to(otherPlayer.socketId).emit(ServerEvents.GAME_SYNC, null);
         }
       }
     }),

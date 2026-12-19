@@ -31,6 +31,14 @@ export async function askQuestion(
     );
   }
 
+  if (game.settings.questionMode !== "PRESET") {
+    throw new AppError(
+      "Game is not in preset question mode",
+      "GAME_NOT_PRESET_MODE",
+      400,
+    );
+  }
+
   if (game.status !== "PLAYING" || !game.state) {
     throw new AppError("Game not started", "GAME_NOT_STARTED");
   }
@@ -47,11 +55,11 @@ export async function askQuestion(
   if (!currPlayerState) {
     throw new AppError("Player state not found", "PLAYER_STATE_NOT_FOUND");
   }
-  if (
-    currPlayerState.nosRemaining <= 0 ||
-    currPlayerState.guessesRemaining <= 0
-  ) {
+  if (currPlayerState.nosRemaining === 0) {
     throw new AppError("No questions remaining", "NO_QUESTIONS_REMAINING");
+  }
+  if (currPlayerState.guessesRemaining === 0) {
+    throw new AppError("No guesses remaining", "NO_GUESSES_REMAINING");
   }
 
   const questionAlreadyAsked = game.state.history.some(
@@ -140,7 +148,10 @@ export async function answerQuestion(
     if (!playerThatAskedState) {
       throw new AppError("Player state not found", "PLAYER_STATE_NOT_FOUND");
     }
-    playerThatAskedState.nosRemaining--;
+    if (playerThatAskedState.nosRemaining > 0) {
+      playerThatAskedState.nosRemaining--;
+    }
+    playerThatAskedState.nosUsed = (playerThatAskedState.nosUsed ?? 0) + 1;
   }
 
   game.state.history.push({
@@ -205,16 +216,9 @@ export async function makeGuess(
     throw new AppError("Player state not found", "PLAYER_STATE_NOT_FOUND");
   }
 
-  if (playerState.guessesRemaining <= 0) {
+  if (playerState.guessesRemaining === 0) {
     throw new AppError("No guesses remaining", "NO_GUESSES_REMAINING");
   }
-
-  if (playerState.guess) {
-    throw new AppError("You have already made a guess", "GUESS_ALREADY_MADE");
-  }
-
-  playerState.guessesRemaining--;
-  playerState.guess = guess;
 
   const opponentPlayer = game.players.find((player) => player.id !== playerId);
   if (!opponentPlayer) {
@@ -231,30 +235,36 @@ export async function makeGuess(
   }
 
   const isGuessCorrect = guess === opponentState.secretAgent;
+  if (playerState.guessesRemaining > 0) {
+    playerState.guessesRemaining--;
+  }
+  playerState.guessesUsed = (playerState.guessesUsed ?? 0) + 1;
+  playerState.guess = guess;
+  playerState.isGuessCorrect = isGuessCorrect;
+
+  if (game.state.pendingQuestion) {
+    delete game.state.pendingQuestion;
+  }
+
   const hasOpponentGuessed = opponentState.guess !== null;
-  const isOpponentGuessCorrect = opponentState.isGuessCorrect;
-  const playerGuessesExhausted = playerState.guessesRemaining <= 0;
-  const opponentGuessesExhausted = opponentState.guessesRemaining <= 0;
+  const isOpponentGuessCorrect = opponentState.isGuessCorrect === true;
+  const playerGuessesExhausted = playerState.guessesRemaining === 0;
+  const opponentGuessesExhausted = opponentState.guessesRemaining === 0;
 
   if (isGuessCorrect) {
-    if (!hasOpponentGuessed) {
+    if (!hasOpponentGuessed || !isOpponentGuessCorrect) {
       return await finishGame(game, playerId);
-    } else if (!isOpponentGuessCorrect) {
-      return await finishGame(game, playerId);
-    } else {
-      return await finishGame(game);
     }
-    
-  } else {
-    if (!playerGuessesExhausted) {
-      playerState.guessesRemaining--;
-      return await changeTurn(game);
-    } else {
-      if (!opponentGuessesExhausted) {
-        return await changeTurn(game);
-      } else {
-        return await finishGame(game);
-      }
-    }
+    return await finishGame(game);
   }
+
+  if (playerGuessesExhausted && opponentGuessesExhausted) {
+    return await finishGame(game);
+  }
+
+  if (game.settings.questionMode === "FREEFORM") {
+    return await saveGame(game);
+  }
+
+  return await changeTurn(game);
 }

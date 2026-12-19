@@ -1,7 +1,7 @@
 import type { Server, Socket } from "socket.io";
 
 import { consumeNo } from "./service.js";
-import { guessAgentMapper } from "./mapper.js";
+import { emitGameToPlayers } from "./mapper.js";
 import { cleanupGame } from "../core/cleanup.js";
 import { answerQuestion, askQuestion, makeGuess } from "./question.js";
 
@@ -13,35 +13,22 @@ import {
 
 import { asyncHandler } from "@/shared/utils/asyncHandler.js";
 import { ClientEvents, ServerEvents } from "@/shared/consts/events.js";
-import { saveGameToDB } from "../core/history.js";
 
 export function guessAgentGameListener(io: Server, socket: Socket) {
   socket.on(
     ClientEvents.CONSUME_NO,
     asyncHandler(socket, async () => {
       const game = await consumeNo(socket.data.id);
-
-      for (const player of game.players) {
-        io.to(player.socketId).emit(
-          ServerEvents.GAME_SYNC,
-          guessAgentMapper(game, player.id),
-        );
-      }
-    })
-  )
+      emitGameToPlayers(io, game);
+    }),
+  );
 
   socket.on(
     ClientEvents.QUESTION_ASK,
     asyncHandler(socket, async (payload) => {
       const { questionId } = askQuestionSchema.parse(payload);
       const game = await askQuestion(socket.data.id, questionId);
-
-      for (const player of game.players) {
-        io.to(player.socketId).emit(
-          ServerEvents.GAME_SYNC,
-          guessAgentMapper(game, player.id),
-        );
-      }
+      emitGameToPlayers(io, game);
     }),
   );
 
@@ -50,13 +37,7 @@ export function guessAgentGameListener(io: Server, socket: Socket) {
     asyncHandler(socket, async (payload) => {
       const { answer } = answerQuestionSchema.parse(payload);
       const game = await answerQuestion(socket.data.id, answer);
-
-      for (const player of game.players) {
-        io.to(player.socketId).emit(
-          ServerEvents.GAME_SYNC,
-          guessAgentMapper(game, player.id),
-        );
-      }
+      emitGameToPlayers(io, game);
     }),
   );
 
@@ -66,12 +47,13 @@ export function guessAgentGameListener(io: Server, socket: Socket) {
       const { guess } = makeGuessSchema.parse(payload);
       const game = await makeGuess(socket.data.id, guess);
 
-      for (const player of game.players) {
-        io.to(player.socketId).emit(
-          game.status === "FINISHED" ? ServerEvents.GAME_END : ServerEvents.GAME_SYNC,
-          guessAgentMapper(game, player.id),
-        );
-      }
+      emitGameToPlayers(
+        io,
+        game,
+        game.status === "FINISHED"
+          ? ServerEvents.GAME_END
+          : ServerEvents.GAME_SYNC,
+      );
 
       if (game.status === "FINISHED") {
         await cleanupGame(game);

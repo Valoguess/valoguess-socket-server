@@ -1,25 +1,34 @@
-export const RATE_LIMITS = {
-  QUESTION_ASK: {
+import { ClientEvents } from "@/shared/consts/events.js";
+import type { TokenBucketConfig } from "./tokenBucket.js";
+
+export const RATE_LIMITS: Partial<Record<string, TokenBucketConfig>> = {
+  [ClientEvents.QUESTION_ASK]: {
     maxTokens: 3,
     refillRate: 1,
   },
 
-  QUESTION_ANSWER: {
+  [ClientEvents.QUESTION_ANSWER]: {
     maxTokens: 5,
     refillRate: 2,
   },
 
-  GUESS_SUBMIT: {
+  [ClientEvents.GUESS_SUBMIT]: {
     maxTokens: 3,
     refillRate: 1,
   },
 
-  CHAT_MESSAGE: {
+  [ClientEvents.CONSUME_NO]: {
+    maxTokens: 5,
+    refillRate: 2,
+  },
+
+  [ClientEvents.PARTY_CHAT]: {
     maxTokens: 5,
     refillRate: 1,
   },
-  PLAYER_HEARTBEAT: {
+
+  [ClientEvents.PLAYER_HEARTBEAT]: {
     maxTokens: 2,
     refillRate: 0.04,
-  }
+  },
 };

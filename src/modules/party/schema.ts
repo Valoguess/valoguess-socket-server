@@ -1,22 +1,27 @@
 import * as z from "zod";
 
+const normalizedPartyId = z
+  .string()
+  .transform((val) => val.trim().replace(/^#/, "").toLowerCase())
+  .pipe(z.string().min(1));
+
 export const partyIdInput = z.object({
-  partyId: z.string(),
+  partyId: normalizedPartyId,
 });
 
 export const partyInviteSendInput = z.object({
-  invitedPlayerId: z.string(),
+  invitedPlayerId: z.string().min(1),
 });
 
 export const partyInviteDeclineInput = z.object({
-  partyId: z.string(),
-  inviterId: z.string(),
+  partyId: normalizedPartyId,
+  inviterId: z.string().min(1),
 });
 
 export const partyKickInput = z.object({
-  kickedPlayerId: z.string(),
+  kickedPlayerId: z.string().min(1),
 });
 
 export const partyChatMessageInput = z.object({
-  message: z.string().min(1).max(500),
+  message: z.string().trim().min(1).max(500),
 });

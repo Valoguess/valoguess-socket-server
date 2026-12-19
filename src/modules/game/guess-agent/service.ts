@@ -1,7 +1,11 @@
 import type { GuessAgentSettings } from "./types.js";
 import type { Game, GamePlayer } from "../core/types.js";
 import { createBaseGame, getGameById, saveGame } from "../core/service.js";
-import { clearTurnTimer, restartTurnTimer, startTurnTimer } from "./timer.js";
+import {
+  clearGameTimers,
+  restartTurnTimer,
+  startTurnTimer,
+} from "./timer.js";
 
 import { AppError } from "@/shared/utils/error.js";
 import { AGENTS } from "@/shared/consts/agents.js";
@@ -57,16 +61,17 @@ export async function createGuessAgentGame(
   settings: GuessAgentSettings,
 ) {
   const baseGame = createBaseGame(hostId, players);
+  const normalizedSettings: GuessAgentSettings = { ...settings };
 
-  if (settings.questionMode === "FREEFORM") {
-    settings.questionCount = 0;
-    settings.timePerRound = -1;
+  if (normalizedSettings.questionMode === "FREEFORM") {
+    normalizedSettings.questionCount = 0;
+    normalizedSettings.timePerRound = -1;
   }
 
   const game: Game = {
     ...baseGame,
     mode: "GUESS_AGENT",
-    settings,
+    settings: normalizedSettings,
   };
 
   return await saveGame(game);
@@ -119,19 +124,29 @@ export async function startGuessAgentGame(gameId: string, playerId: string) {
       guess: null,
       nosRemaining: game.settings.maxNos,
       guessesRemaining: game.settings.maxGuesses,
+      nosUsed: 0,
+      guessesUsed: 0,
     };
   }
 
-  return game;
+  return await saveGame(game);
 }
 
-export async function beginGuessAgentGame(game: Game, playerId: string) {
+export async function beginGuessAgentGame(
+  gameIdentifier: string | Game,
+  playerId: string,
+) {
+  const game =
+    typeof gameIdentifier === "string"
+      ? await getGameById(gameIdentifier)
+      : gameIdentifier;
+
   if (!game) {
-    throw new AppError("Game not found", "GAME_NOT_FOUND", 404);
+    return null;
   }
 
   if (game.status !== "STARTING") {
-    throw new AppError("Game cannot be started", "GAME_ALREADY_STARTED");
+    return null;
   }
 
   if (game.hostId !== playerId) {
@@ -159,7 +174,8 @@ export async function beginGuessAgentGame(game: Game, playerId: string) {
 
   if (game.settings.questionMode === "PRESET") {
     const questionPool = selectQuestionIds(game.settings.questionCount);
-    const currentTurn = game.players[Math.floor(Math.random() * 2)]!.id;
+    const currentTurn =
+      game.players[Math.floor(Math.random() * game.players.length)]!.id;
 
     game.state = {
       ...game.state,
@@ -169,7 +185,10 @@ export async function beginGuessAgentGame(game: Game, playerId: string) {
     };
   }
 
-  if (game.settings.timePerRound !== -1) {
+  if (
+    game.settings.questionMode === "PRESET" &&
+    game.settings.timePerRound !== -1
+  ) {
     startTurnTimer(game.id, game.settings.timePerRound * 1000);
     game.state.turnEndTime = Date.now() + game.settings.timePerRound * 1000;
   }
@@ -210,19 +229,25 @@ export async function consumeNo(playerId: string) {
     );
   }
 
-  if (!game.state) {
-    throw new AppError("Game state is missing", "GAME_STATE_MISSING", 500);
+  if (game.status !== "PLAYING" || !game.state) {
+    throw new AppError("Game is not currently in progress", "GAME_NOT_IN_PROGRESS", 400);
   }
 
-  if (
-    game.state.playerStates[player.id]?.nosRemaining &&
-    game.state.playerStates[player.id]!.nosRemaining > 0
-  ) {
-    game.state.playerStates[player.id]!.nosRemaining -= 1;
-    return await saveGame(game);
-  } else {
+  const playerState = game.state.playerStates[player.id];
+  if (!playerState) {
+    throw new AppError("Player state not found", "PLAYER_STATE_NOT_FOUND", 404);
+  }
+
+  if (playerState.nosRemaining === 0) {
     throw new AppError("No more nos available", "NO_NOS_AVAILABLE", 400);
   }
+
+  if (playerState.nosRemaining > 0) {
+    playerState.nosRemaining -= 1;
+  }
+  playerState.nosUsed = (playerState.nosUsed ?? 0) + 1;
+
+  return await saveGame(game);
 }
 
 export async function changeTurn(gameIdentifier: string | Game): Promise<Game> {
@@ -269,7 +294,10 @@ export async function changeTurn(gameIdentifier: string | Game): Promise<Game> {
   game.state.currentTurn = nextTurnPlayer.id;
   game.state.turnNumber = (game.state.turnNumber ?? 0) + 1;
 
-  if (game.settings.timePerRound !== -1) {
+  if (
+    game.settings.questionMode === "PRESET" &&
+    game.settings.timePerRound !== -1
+  ) {
     game.state.turnEndTime = Date.now() + game.settings.timePerRound * 1000;
     restartTurnTimer(game.id, game.settings.timePerRound * 1000);
   }
@@ -278,6 +306,10 @@ export async function changeTurn(gameIdentifier: string | Game): Promise<Game> {
 }
 
 export async function finishGame(game: Game, winnerId?: string) {
+  if (game.status === "FINISHED") {
+    return game;
+  }
+
   if (!game.state) {
     throw new AppError("Game state is missing", "GAME_STATE_MISSING", 500);
   }
@@ -305,9 +337,7 @@ export async function finishGame(game: Game, winnerId?: string) {
   game.status = "FINISHED";
   game.endedAt = Date.now();
 
-  if (game.settings.timePerRound !== -1) {
-    clearTurnTimer(game.id);
-  }
+  clearGameTimers(game.id);
   const savedGame = await saveGame(game);
 
   await saveGameToDB(game);
@@ -337,6 +367,7 @@ export async function resetGame(
     throw new AppError("Game is not finished", "GAME_NOT_FINISHED");
   }
 
+  clearGameTimers(game.id);
   game.status = "WAITING";
   delete game.state;
 

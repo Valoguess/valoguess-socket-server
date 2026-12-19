@@ -1,3 +1,4 @@
+import type { Server } from "socket.io";
 import type { Game, GameStatus } from "../core/types.js";
 
 import type {
@@ -7,6 +8,7 @@ import type {
 } from "./types.js";
 
 import { AppError } from "@/shared/utils/error.js";
+import { ServerEvents } from "@/shared/consts/events.js";
 
 export interface GuessAgentPlayerDTO {
   id: string;
@@ -142,4 +144,17 @@ function mapPlayerState(
     nosRemaining: state.nosRemaining,
     guessesRemaining: state.guessesRemaining,
   };
+}
+
+export function emitGameToPlayers(
+  io: Server,
+  game: Game,
+  event:
+    | typeof ServerEvents.GAME_SYNC
+    | typeof ServerEvents.GAME_END = ServerEvents.GAME_SYNC,
+) {
+  for (const player of game.players) {
+    if (!player.socketId) continue;
+    io.to(player.socketId).emit(event, guessAgentMapper(game, player.id));
+  }
 }

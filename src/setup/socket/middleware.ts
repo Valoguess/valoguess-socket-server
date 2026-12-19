@@ -47,12 +47,13 @@ export const refreshAuth = (socket: Socket) => async (token: string) => {
   if (socket.data.id !== payload.id) {
     throw new AppError(
       "Authentication error: Token does not match socket user",
-      "auth - error",
+      "AUTH_MISMATCH",
       403,
     );
   }
 
   socket.handshake.auth.token = token;
+  socket.data.name = payload.name as string;
 
   const player = await getPlayerById(socket.data.id);
   if (player) {

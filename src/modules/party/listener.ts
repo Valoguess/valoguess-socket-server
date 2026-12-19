@@ -31,6 +31,15 @@ export function partyListener(io: Server, socket: Socket) {
         throw new AppError("Player not found", "PLAYER_NOT_FOUND", 404);
       }
 
+      if (currPlayer.partyId) {
+        const existingParty = await getPartyById(currPlayer.partyId);
+        if (existingParty) {
+          socket.join(existingParty.id);
+          socket.emit(ServerEvents.PARTY_SYNC, existingParty);
+          return;
+        }
+      }
+
       const leader = {
         id: currPlayer.id,
         name: currPlayer.name,
@@ -103,7 +112,17 @@ export function partyListener(io: Server, socket: Socket) {
         throw new AppError("Player not found", "PLAYER_NOT_FOUND", 404);
       }
 
-      const party = await acceptPartyInvite(partyId, currPlayerId);
+      const { party, previousPartyId, previousParty } = await acceptPartyInvite(
+        partyId,
+        currPlayerId,
+      );
+
+      if (previousPartyId) {
+        socket.leave(previousPartyId);
+        if (previousParty) {
+          io.to(previousPartyId).emit(ServerEvents.PARTY_SYNC, previousParty);
+        }
+      }
 
       socket.join(party.id);
       io.to(party.id).emit(ServerEvents.PARTY_SYNC, party);
@@ -164,10 +183,14 @@ export function partyListener(io: Server, socket: Socket) {
         kickedPlayerId,
       );
 
-      const kickedPlayerSocket = io.sockets.sockets.get(kickedPlayerSocketId!);
-      if (kickedPlayerSocket) {
-        kickedPlayerSocket.leave(updatedParty.id);
-        kickedPlayerSocket.emit(ServerEvents.PARTY_SYNC, null);
+      if (kickedPlayerSocketId) {
+        const kickedPlayerSocket = io.sockets.sockets.get(kickedPlayerSocketId);
+        if (kickedPlayerSocket) {
+          kickedPlayerSocket.leave(updatedParty.id);
+          kickedPlayerSocket.emit(ServerEvents.PARTY_SYNC, null);
+        } else {
+          io.to(kickedPlayerSocketId).emit(ServerEvents.PARTY_SYNC, null);
+        }
       }
 
       io.to(updatedParty.id).emit(ServerEvents.PARTY_SYNC, updatedParty);

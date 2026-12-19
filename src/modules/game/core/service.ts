@@ -1,5 +1,6 @@
 import type { BaseGame, Game, GamePlayer } from "./types.js";
 import { finishGame as finishGuessAgentGame } from "../guess-agent/service.js";
+import { clearGameTimers } from "../guess-agent/timer.js";
 
 import { redis } from "@/setup/redis.js";
 import { AppError } from "@/shared/utils/error.js";
@@ -57,8 +58,24 @@ export async function leaveGame(gameId: string, playerId: string) {
     throw new AppError("Player not found in game", "PLAYER_NOT_FOUND", 404);
   }
 
-  game.players.splice(playerIndex, 1);
   await updatePlayerGame(playerId, null);
+
+  if (game.status === "PLAYING") {
+    const remainingPlayer = game.players.find((p) => p.id !== playerId);
+    if (!remainingPlayer) {
+      clearGameTimers(game.id);
+      await deleteGame(game.id);
+      return null;
+    }
+
+    switch (game.mode) {
+      case "GUESS_AGENT":
+        return await finishGuessAgentGame(game, remainingPlayer.id);
+    }
+  }
+
+  game.players.splice(playerIndex, 1);
+  clearGameTimers(game.id);
 
   if (game.players.length === 0) {
     await deleteGame(game.id);
@@ -69,17 +86,19 @@ export async function leaveGame(gameId: string, playerId: string) {
     game.hostId = game.players[0]!.id;
   }
 
-  if (game.status === "WAITING" && game.players.length === 1) {
+  if (
+    game.status === "WAITING" ||
+    game.status === "STARTING" ||
+    game.status === "FINISHED"
+  ) {
+    for (const remaining of game.players) {
+      await updatePlayerGame(remaining.id, null);
+    }
     await deleteGame(game.id);
     return null;
   }
 
-  switch (game.mode) {
-    case "GUESS_AGENT":
-      return await finishGuessAgentGame(game, game.players[0]!.id);
-  }
-
-  // return await saveGame(game);
+  return null;
 }
 
 export async function reconnectPlayerToGame(

@@ -1,5 +1,6 @@
 import type { Game } from "./types.js";
 import { getGameById, deleteGame } from "./service.js";
+import { clearGameTimers } from "../guess-agent/timer.js";
 import { updatePlayersGame } from "@/modules/player/service.js";
 
 export async function cleanupGame(gameIdentifier: string | Game) {
@@ -13,6 +14,7 @@ export async function cleanupGame(gameIdentifier: string | Game) {
       return;
     }
 
+    clearGameTimers(game.id);
     const playerIds = game.players.map((player) => player.id);
 
     await updatePlayersGame(playerIds, null);

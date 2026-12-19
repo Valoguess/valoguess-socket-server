@@ -86,8 +86,19 @@ export function prepareGuessAgentHistory(game: Game) {
         details: {
           secretAgent: playerState.secretAgent,
           guess: playerState.guess,
-          nosUsed: game.settings.maxNos - playerState.nosRemaining,
-          guessesUsed: game.settings.maxGuesses - playerState.guessesRemaining,
+          nosUsed:
+            playerState.nosUsed ??
+            (game.settings.maxNos === -1
+              ? 0
+              : Math.max(0, game.settings.maxNos - playerState.nosRemaining)),
+          guessesUsed:
+            playerState.guessesUsed ??
+            (game.settings.maxGuesses === -1
+              ? 0
+              : Math.max(
+                  0,
+                  game.settings.maxGuesses - playerState.guessesRemaining,
+                )),
         },
       };
     }),

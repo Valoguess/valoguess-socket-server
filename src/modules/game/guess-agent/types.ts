@@ -44,6 +44,9 @@ export interface GuessAgentPlayerState {
 
   nosRemaining: number;
   guessesRemaining: number;
+
+  nosUsed?: number;
+  guessesUsed?: number;
 }
 
 export interface PendingQuestion {

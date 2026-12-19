@@ -1,6 +1,45 @@
-import { changeTurn } from "./service.js";
+import type { Server } from "socket.io";
+import { beginGuessAgentGame, changeTurn } from "./service.js";
+import { emitGameToPlayers } from "./mapper.js";
 
+let ioInstance: Server | null = null;
 const turnTimers = new Map<string, NodeJS.Timeout>();
+const startTimers = new Map<string, NodeJS.Timeout>();
+
+export function initTurnTimers(io: Server) {
+  ioInstance = io;
+}
+
+export function startGameStartTimer(
+  gameId: string,
+  hostId: string,
+  duration: number,
+) {
+  clearGameStartTimer(gameId);
+
+  const delay = Math.max(0, duration);
+
+  const timeout = setTimeout(async () => {
+    startTimers.delete(gameId);
+    try {
+      const startingGame = await beginGuessAgentGame(gameId, hostId);
+      if (startingGame && ioInstance) {
+        emitGameToPlayers(ioInstance, startingGame);
+      }
+    } catch (err) {
+      console.error(`[Timer] Failed to begin game ${gameId}`, err);
+    }
+  }, delay);
+
+  startTimers.set(gameId, timeout);
+}
+
+export function clearGameStartTimer(gameId: string) {
+  const timeout = startTimers.get(gameId);
+  if (!timeout) return;
+  clearTimeout(timeout);
+  startTimers.delete(gameId);
+}
 
 export function startTurnTimer(roomId: string, duration: number) {
   clearTurnTimer(roomId);
@@ -10,8 +49,12 @@ export function startTurnTimer(roomId: string, duration: number) {
   }
 
   const timeout = setTimeout(async () => {
+    turnTimers.delete(roomId);
     try {
-      await changeTurn(roomId);
+      const updatedGame = await changeTurn(roomId);
+      if (ioInstance) {
+        emitGameToPlayers(ioInstance, updatedGame);
+      }
     } catch (err) {
       console.error(`[Timer] Failed to change turn for room ${roomId}`, err);
     }
@@ -42,7 +85,17 @@ export function hasTurnTimer(roomId: string) {
   return turnTimers.has(roomId);
 }
 
+export function clearGameTimers(roomId: string) {
+  clearGameStartTimer(roomId);
+  clearTurnTimer(roomId);
+}
+
 export function clearAllTurnTimers() {
+  for (const timeout of startTimers.values()) {
+    clearTimeout(timeout);
+  }
+  startTimers.clear();
+
   for (const timeout of turnTimers.values()) {
     clearTimeout(timeout);
   }

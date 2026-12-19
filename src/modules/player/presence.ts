@@ -1,7 +1,14 @@
 import type { Server, Socket } from "socket.io";
 
-import { guessAgentMapper } from "../game/guess-agent/mapper.js";
-import { savePlayer, getPlayerById, deletePlayer } from "./service.js";
+import { emitGameToPlayers, guessAgentMapper } from "../game/guess-agent/mapper.js";
+import { cleanupGame } from "../game/core/cleanup.js";
+import {
+  savePlayer,
+  getPlayerById,
+  deletePlayer,
+  updatePlayerGame,
+  updatePlayerParty,
+} from "./service.js";
 import { getFriendsPresence, initialFriendsSync } from "../friends/service.js";
 
 import {
@@ -20,11 +27,23 @@ import { AppError } from "@/shared/utils/error.js";
 import { ServerEvents } from "@/shared/consts/events.js";
 
 const RECONNECT_GRACE_PERIOD = 60_000;
+const disconnectTimers = new Map<string, NodeJS.Timeout>();
+
+function clearDisconnectTimer(playerId: string) {
+  const existing = disconnectTimers.get(playerId);
+  if (existing) {
+    clearTimeout(existing);
+    disconnectTimers.delete(playerId);
+  }
+}
 
 export async function handleConnection(io: Server, socket: Socket) {
   try {
-    let game, party;
+    let game = null;
+    let party = null;
     const userId = socket.data.id;
+    clearDisconnectTimer(userId);
+
     const player = await getPlayerById(userId);
 
     if (player) {
@@ -38,12 +57,20 @@ export async function handleConnection(io: Server, socket: Socket) {
           player.id,
           socket.id,
         );
-        socket.join(player.partyId);
+        if (party) {
+          socket.join(player.partyId);
+        } else {
+          await updatePlayerParty(player.id, null);
+        }
       }
 
       if (player.gameId) {
         game = await reconnectPlayerToGame(player.gameId, player.id, socket.id);
-        socket.join(player.gameId);
+        if (game) {
+          socket.join(player.gameId);
+        } else {
+          await updatePlayerGame(player.id, null);
+        }
       }
     } else {
       await savePlayer({ ...socket.data, socketId: socket.id });
@@ -56,12 +83,7 @@ export async function handleConnection(io: Server, socket: Socket) {
     }
 
     if (game) {
-      for (const player of game.players) {
-        io.to(player.socketId).emit(
-          ServerEvents.GAME_SYNC,
-          guessAgentMapper(game, player.id),
-        );
-      }
+      emitGameToPlayers(io, game);
     } else {
       socket.emit(ServerEvents.GAME_SYNC, null);
     }
@@ -104,7 +126,7 @@ export async function handleDisconnect(io: Server, socket: Socket) {
 
       for (const friend of friends) {
         if (friend.online && friend.socketId) {
-          socket.to(friend.socketId).emit(ServerEvents.FRIEND_PRESENCE, {
+          io.to(friend.socketId).emit(ServerEvents.FRIEND_PRESENCE, {
             userId: player.id,
             online: false,
           });
@@ -125,7 +147,9 @@ export async function handleDisconnect(io: Server, socket: Socket) {
         }
       }
 
-      setTimeout(async () => {
+      clearDisconnectTimer(player.id);
+      const timer = setTimeout(async () => {
+        disconnectTimers.delete(player.id);
         try {
           await handlePlayerInactive(io, player.id);
         } catch (error) {
@@ -135,6 +159,7 @@ export async function handleDisconnect(io: Server, socket: Socket) {
           );
         }
       }, RECONNECT_GRACE_PERIOD);
+      disconnectTimers.set(player.id, timer);
     }
   } catch (error) {
     if (error instanceof AppError) {
@@ -145,10 +170,7 @@ export async function handleDisconnect(io: Server, socket: Socket) {
   }
 }
 
-async function handlePlayerInactive(
-  io: Server,
-  playerId: string,
-) {
+async function handlePlayerInactive(io: Server, playerId: string) {
   try {
     const player = await getPlayerById(playerId);
 
@@ -171,23 +193,33 @@ async function handlePlayerInactive(
       const game = await getGameById(player.gameId);
 
       if (game) {
-
         switch (game.mode) {
-          case "GUESS_AGENT":
+          case "GUESS_AGENT": {
             const updatedGame = await leaveGame(game.id, player.id);
-            if (game.players.length === 1) break;
 
             if (updatedGame) {
-              for (const player of updatedGame.players) {
-                io.to(player.socketId).emit(
-                  ServerEvents.GAME_SYNC,
-                  guessAgentMapper(updatedGame, player.id),
+              for (const remainingPlayer of updatedGame.players) {
+                if (remainingPlayer.id === player.id) continue;
+                if (!remainingPlayer.socketId) continue;
+                io.to(remainingPlayer.socketId).emit(
+                  updatedGame.status === "FINISHED"
+                    ? ServerEvents.GAME_END
+                    : ServerEvents.GAME_SYNC,
+                  guessAgentMapper(updatedGame, remainingPlayer.id),
                 );
               }
+              if (updatedGame.status === "FINISHED") {
+                await cleanupGame(updatedGame);
+              }
             } else {
-              io.to(game.id).emit(ServerEvents.GAME_SYNC, null);
+              for (const otherPlayer of game.players) {
+                if (otherPlayer.id === player.id) continue;
+                if (!otherPlayer.socketId) continue;
+                io.to(otherPlayer.socketId).emit(ServerEvents.GAME_SYNC, null);
+              }
             }
             break;
+          }
           default:
             break;
         }
