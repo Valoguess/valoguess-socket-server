@@ -41,4 +41,29 @@ export const RATE_LIMITS: Partial<Record<string, TokenBucketConfig>> = {
     maxTokens: 2,
     refillRate: 0.5,
   },
+
+  [ClientEvents.CALLOUTS_SET_TEAM]: {
+    maxTokens: 6,
+    refillRate: 2,
+  },
+
+  [ClientEvents.CALLOUTS_RANDOMIZE_TEAMS]: {
+    maxTokens: 3,
+    refillRate: 1,
+  },
+
+  [ClientEvents.CALLOUTS_GIVE_CLUE]: {
+    maxTokens: 3,
+    refillRate: 1,
+  },
+
+  [ClientEvents.CALLOUTS_REVEAL_CARD]: {
+    maxTokens: 5,
+    refillRate: 2,
+  },
+
+  [ClientEvents.CALLOUTS_END_TURN]: {
+    maxTokens: 3,
+    refillRate: 1,
+  },
 };

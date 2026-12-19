@@ -30,7 +30,7 @@ export const ClientEvents = {
   GAME_LEAVE: "game:leave",
   GAME_REMATCH: "game:rematch",
 
-  // ==== GUESs AGENT SPECIFIC GAME EVENTS ====
+  // ==== GUESS AGENT SPECIFIC GAME EVENTS ====
 
   // Free Form Mode
   CONSUME_NO: "consume:no",
@@ -39,6 +39,14 @@ export const ClientEvents = {
   QUESTION_ASK: "question:ask",
   QUESTION_ANSWER: "question:answer",
   GUESS_SUBMIT: "guess:submit",
+
+  // ==== CALLOUTS (CODENAMES) SPECIFIC GAME EVENTS ====
+
+  CALLOUTS_SET_TEAM: "callouts:team:set",
+  CALLOUTS_RANDOMIZE_TEAMS: "callouts:teams:randomize",
+  CALLOUTS_GIVE_CLUE: "callouts:clue:give",
+  CALLOUTS_REVEAL_CARD: "callouts:card:reveal",
+  CALLOUTS_END_TURN: "callouts:turn:end",
 
   // AUTH 
   AUTH_REFRESH: "auth:refresh",

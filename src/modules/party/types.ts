@@ -1,5 +1,9 @@
 import type { GameMode } from "@/modules/game/core/types.js";
 import type { GuessAgentSettings } from "@/modules/game/guess-agent/types.js";
+import type {
+  CalloutsPlayerState,
+  CalloutsSettings,
+} from "@/modules/game/callouts/types.js";
 
 export type Party = {
   id: string;
@@ -7,7 +11,8 @@ export type Party = {
   members: PartyMember[];
   seriesScore?: Record<string, number>;
   lastGameMode?: GameMode;
-  lastGameSettings?: GuessAgentSettings;
+  lastGameSettings?: GuessAgentSettings | CalloutsSettings;
+  lastCalloutsTeams?: Record<string, CalloutsPlayerState>;
 };
 
 export interface PartyMember {

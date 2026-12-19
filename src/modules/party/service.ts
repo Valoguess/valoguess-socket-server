@@ -13,7 +13,7 @@ import { generateId } from "@/shared/utils/generateId.js";
 
 const PARTY_PREFIX = "party:";
 const PARTY_TTL = 60 * 30 // 30 mins
-const MAX_PARTY_SIZE = 2;
+const MAX_PARTY_SIZE = 10;
 
 const partyKey = (partyId: string) => `${PARTY_PREFIX}${partyId}`;
 
