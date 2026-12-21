@@ -39,6 +39,22 @@ redis.call('EXPIRE', key, math.ceil(max_tokens / refill_rate) + 1)
 return { allowed, math.floor(remaining) }
 `;
 
+interface RedisWithTokenBucket {
+  tokenBucket(
+    key: string,
+    maxTokens: string,
+    refillRate: string,
+    now: string,
+  ): Promise<[number, number]>;
+}
+
+redis.defineCommand("tokenBucket", {
+  numberOfKeys: 1,
+  lua: LUA_SCRIPT,
+});
+
+const redisCmd = redis as unknown as RedisWithTokenBucket;
+
 export interface TokenBucketConfig {
   maxTokens: number;
   refillRate: number; // tokens per second
@@ -66,14 +82,12 @@ export async function attempt(
 
   const now = Date.now() / 1000; // seconds with fractional precision
 
-  const result = (await redis.eval(
-    LUA_SCRIPT,
-    1,
-    key,    
+  const result = await redisCmd.tokenBucket(
+    key,
     maxTokens.toString(),
     refillRate.toString(),
     now.toString(),
-  )) as [number, number];
+  );
 
   const allowed = result[0] === 1;
   const remaining = result[1];

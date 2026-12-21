@@ -34,6 +34,8 @@ export function createSocketServer(server: Server) {
       origin: [ENV.NEXTJS_URL],
       credentials: true,
     },
+    perMessageDeflate: false,
+    httpCompression: false,
   });
 
   initTurnTimers(io);
@@ -44,7 +46,20 @@ export function createSocketServer(server: Server) {
   io.on("connection", (socket: Socket) => {
     const ready = handleConnection(io, socket);
 
-    socket.use((_packet, next) => {
+    socket.on(ClientEvents.TIME_SYNC, (clientSentAt: number, ack?: (data: { clientSentAt: number; serverTime: number }) => void) => {
+      if (typeof ack === "function") {
+        ack({
+          clientSentAt: typeof clientSentAt === "number" ? clientSentAt : Date.now(),
+          serverTime: Date.now(),
+        });
+      }
+    });
+
+    socket.use(([event], next) => {
+      if (event === ClientEvents.TIME_SYNC) {
+        next();
+        return;
+      }
       ready.then(
         () => next(),
         (err) => next(err instanceof Error ? err : new Error("Connection init failed")),

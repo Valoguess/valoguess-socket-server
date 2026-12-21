@@ -3,6 +3,8 @@ import { getGameById, saveGame } from "../core/service.js";
 import { emitCalloutsToPlayers } from "./mapper.js";
 import { generateId } from "@/shared/utils/generateId.js";
 
+const TURN_GRACE_MS = 250;
+
 let ioInstance: Server | null = null;
 const calloutsTurnTimers = new Map<string, NodeJS.Timeout>();
 
@@ -63,7 +65,7 @@ export function startCalloutsTurnTimer(gameId: string, durationMs: number) {
     } catch (err) {
       console.error(`[CalloutsTimer] Failed to advance turn for game ${gameId}`, err);
     }
-  }, durationMs);
+  }, durationMs + TURN_GRACE_MS);
 
   calloutsTurnTimers.set(gameId, timeout);
 }

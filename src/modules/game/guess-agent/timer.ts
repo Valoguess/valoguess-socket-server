@@ -2,6 +2,8 @@ import type { Server } from "socket.io";
 import { beginGuessAgentGame, changeTurn } from "./service.js";
 import { emitGameToPlayers } from "./mapper.js";
 
+const TURN_GRACE_MS = 250;
+
 let ioInstance: Server | null = null;
 const turnTimers = new Map<string, NodeJS.Timeout>();
 const startTimers = new Map<string, NodeJS.Timeout>();
@@ -58,7 +60,7 @@ export function startTurnTimer(roomId: string, duration: number) {
     } catch (err) {
       console.error(`[Timer] Failed to change turn for room ${roomId}`, err);
     }
-  }, duration);
+  }, duration + TURN_GRACE_MS);
 
   turnTimers.set(roomId, timeout);
 }

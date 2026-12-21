@@ -50,6 +50,9 @@ export const ClientEvents = {
 
   // AUTH 
   AUTH_REFRESH: "auth:refresh",
+
+  // CLOCK SYNC
+  TIME_SYNC: "time:sync",
 } as const;
 
 export const ServerEvents = {

@@ -1,6 +1,7 @@
 import helmet from "helmet";
 import { createServer } from "node:http";
 import { createSocketServer } from "@/setup/socket";
+import { redis } from "@/setup/redis.js";
 
 const runHelmet = helmet();
 const PORT = Number(process.env.PORT ?? 5000);
@@ -13,6 +14,24 @@ const httpServer = createServer((req, res) => {
       );
       return;
     }
+
+    if (req.url === "/health" || req.url === "/") {
+      const redisReady = redis.status === "ready";
+      res.statusCode = redisReady ? 200 : 503;
+      res.setHeader("content-type", "application/json");
+      res.end(
+        JSON.stringify({
+          ok: redisReady,
+          redis: redis.status,
+          serverTime: Date.now(),
+        }),
+      );
+      return;
+    }
+
+    res.statusCode = 404;
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ error: "Not found" }));
   });
 });
 
