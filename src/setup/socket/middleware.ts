@@ -19,6 +19,13 @@ async function validateToken(token: string) {
   return payload;
 }
 
+function sanitizeShortString(value: unknown, maxLen: number): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  return trimmed.slice(0, maxLen);
+}
+
 export async function setSocketData(socket: Socket, next: (err?: any) => void) {
   try {
     const token = socket.handshake.auth.token;
@@ -33,6 +40,8 @@ export async function setSocketData(socket: Socket, next: (err?: any) => void) {
     socket.data = {
       id: payload.id as string,
       name: payload.name as string,
+      banner: sanitizeShortString(payload.banner, 32),
+      tagline: sanitizeShortString(payload.tagline, 48),
     };
 
     next();
@@ -52,12 +61,22 @@ export const refreshAuth = (socket: Socket) => async (token: string) => {
     );
   }
 
+  const nextName = payload.name as string;
+  const nextBanner = sanitizeShortString(payload.banner, 32);
+  const nextTagline = sanitizeShortString(payload.tagline, 48);
+
   socket.handshake.auth.token = token;
-  socket.data.name = payload.name as string;
+  socket.data.name = nextName;
+  socket.data.banner = nextBanner;
+  socket.data.tagline = nextTagline;
 
   const player = await getPlayerById(socket.data.id);
   if (player) {
-    player.name = payload.name as string;
+    player.name = nextName;
+    if (nextBanner !== undefined) player.banner = nextBanner;
+    else delete player.banner;
+    if (nextTagline !== undefined) player.tagline = nextTagline;
+    else delete player.tagline;
     await savePlayer(player);
   }
 };

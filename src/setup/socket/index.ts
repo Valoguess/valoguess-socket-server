@@ -19,6 +19,7 @@ import {
   handleDisconnect,
 } from "@/modules/player/presence.js";
 import { initRateLimiter, refreshAuth, setSocketData } from "./middleware.js";
+import { AppError } from "@/shared/utils/error.js";
 import { initTurnTimers } from "@/modules/game/guess-agent/timer.js";
 import { initCalloutsTimers } from "@/modules/game/callouts/timer.js";
 
@@ -40,6 +41,19 @@ export function createSocketServer(server: Server) {
 
   initTurnTimers(io);
   initCalloutsTimers(io);
+
+  io.use((socket, next) => {
+    if (io.engine.clientsCount >= ENV.MAX_CONNECTIONS) {
+      return next(
+        new AppError(
+          "Server is at capacity. Please try again shortly.",
+          "SERVER_FULL",
+          503,
+        ),
+      );
+    }
+    next();
+  });
 
   io.use(setSocketData);
 

@@ -49,6 +49,8 @@ export async function handleConnection(io: Server, socket: Socket) {
     if (player) {
       player.socketId = socket.id;
       player.name = socket.data.name;
+      player.banner = socket.data.banner;
+      player.tagline = socket.data.tagline;
       await savePlayer(player);
 
       if (player.partyId) {
@@ -56,6 +58,11 @@ export async function handleConnection(io: Server, socket: Socket) {
           player.partyId,
           player.id,
           socket.id,
+          {
+            name: socket.data.name,
+            banner: socket.data.banner,
+            tagline: socket.data.tagline,
+          },
         );
         if (party) {
           socket.join(player.partyId);

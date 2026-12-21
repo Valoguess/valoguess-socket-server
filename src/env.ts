@@ -11,6 +11,7 @@ export const envSchema = z.object({
   DATABASE_URL: z.string(),
   REDIS_URL: z.string(),
   ADMIN_SECRET: z.string().min(16).optional(),
+  MAX_CONNECTIONS: z.coerce.number().int().positive().default(5000),
 });
 
 const parsed = envSchema.safeParse(process.env);

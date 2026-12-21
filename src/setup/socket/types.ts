@@ -14,4 +14,6 @@ export interface InterServerEvents {
 export interface SocketData {
   id: string;
   name: string;
+  banner?: string;
+  tagline?: string;
 }

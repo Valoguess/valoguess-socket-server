@@ -7,6 +7,8 @@ import {
   getAdminOverview,
   isAuthorizedAdminRequest,
 } from "@/modules/admin/service.js";
+import { clearAllTurnTimers } from "@/modules/game/guess-agent/timer.js";
+import { clearAllCalloutsTimers } from "@/modules/game/callouts/timer.js";
 
 const runHelmet = helmet();
 const PORT = Number(process.env.PORT ?? 5000);
@@ -72,4 +74,49 @@ io = createSocketServer(httpServer);
 httpServer.listen(PORT, () => {
   console.log(`🚀 Socket Server running `);
   console.log(`   Local: http://localhost:${PORT}`);
+});
+
+let isShuttingDown = false;
+
+async function shutdown(signal: string) {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  console.log(`[Shutdown] Received ${signal}, closing gracefully...`);
+
+  const forceExitTimer = setTimeout(() => {
+    console.error("[Shutdown] Forced exit after timeout");
+    process.exit(1);
+  }, 10_000);
+  forceExitTimer.unref();
+
+  clearAllTurnTimers();
+  clearAllCalloutsTimers();
+
+  await new Promise<void>((resolve) => {
+    if (!io) {
+      httpServer.close(() => resolve());
+      return;
+    }
+    io.close(() => resolve());
+  });
+
+  await redis.quit().catch(() => {});
+  clearTimeout(forceExitTimer);
+  process.exit(0);
+}
+
+process.on("SIGTERM", () => {
+  void shutdown("SIGTERM");
+});
+
+process.on("SIGINT", () => {
+  void shutdown("SIGINT");
+});
+
+process.on("unhandledRejection", (reason) => {
+  console.error("[Process] Unhandled promise rejection:", reason);
+});
+
+process.on("uncaughtException", (err) => {
+  console.error("[Process] Uncaught exception:", err);
 });

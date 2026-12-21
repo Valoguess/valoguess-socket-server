@@ -108,6 +108,7 @@ export async function reconnectPlayerToParty(
   partyId: string,
   playerId: string,
   socketId: string,
+  profile?: { name?: string; banner?: string; tagline?: string },
 ) {
   return await withPartyLock(partyId, async () => {
     const party = await getPartyById(partyId);
@@ -123,6 +124,9 @@ export async function reconnectPlayerToParty(
     }
 
     player.socketId = socketId;
+    if (profile?.name) player.name = profile.name;
+    if (profile?.banner !== undefined) player.banner = profile.banner;
+    if (profile?.tagline !== undefined) player.tagline = profile.tagline;
 
     return await saveParty(party);
   });
@@ -244,6 +248,8 @@ export async function acceptPartyInvite(partyId: string, playerId: string) {
       id: player.id,
       name: player.name,
       socketId: player.socketId!,
+      ...(player.banner && { banner: player.banner }),
+      ...(player.tagline && { tagline: player.tagline }),
     };
 
     party.members.push(partyMember);
