@@ -10,6 +10,7 @@ export const envSchema = z.object({
   NEXTJS_URL: z.string(),
   DATABASE_URL: z.string(),
   REDIS_URL: z.string(),
+  ADMIN_SECRET: z.string().min(16).optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
