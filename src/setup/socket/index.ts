@@ -20,6 +20,7 @@ import {
 } from "@/modules/player/presence.js";
 import { initRateLimiter, refreshAuth, setSocketData } from "./middleware.js";
 import { initTurnTimers } from "@/modules/game/guess-agent/timer.js";
+import { initCalloutsTimers } from "@/modules/game/callouts/timer.js";
 
 
 export function createSocketServer(server: Server) {
@@ -36,6 +37,7 @@ export function createSocketServer(server: Server) {
   });
 
   initTurnTimers(io);
+  initCalloutsTimers(io);
 
   io.use(setSocketData);
 

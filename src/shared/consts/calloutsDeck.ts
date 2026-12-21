@@ -218,7 +218,6 @@ const TERMS_WORDS: string[] = [
   "Rotate",
   "Timing",
   "Diff",
-  "Skibidi",
 ];
 
 const VCT_WORDS: string[] = [
@@ -297,7 +296,7 @@ const RAW_BY_CATEGORY: Record<CalloutsWordCategory, string[]> = {
   MAPS: MAPS_WORDS,
   WEAPONS: WEAPONS_WORDS,
   ABILITIES: ABILITIES_WORDS,
-  TERMS: TERMS_WORDS.filter((w) => w !== "Skibidi"),
+  TERMS: TERMS_WORDS,
   VCT: VCT_WORDS,
 };
 

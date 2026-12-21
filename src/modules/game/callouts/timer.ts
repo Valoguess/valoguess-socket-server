@@ -1,0 +1,76 @@
+import type { Server } from "socket.io";
+import { getGameById, saveGame } from "../core/service.js";
+import { emitCalloutsToPlayers } from "./mapper.js";
+import { generateId } from "@/shared/utils/generateId.js";
+
+let ioInstance: Server | null = null;
+const calloutsTurnTimers = new Map<string, NodeJS.Timeout>();
+
+export function initCalloutsTimers(io: Server) {
+  ioInstance = io;
+}
+
+export function clearCalloutsTurnTimer(gameId: string) {
+  const timeout = calloutsTurnTimers.get(gameId);
+  if (!timeout) return;
+  clearTimeout(timeout);
+  calloutsTurnTimers.delete(gameId);
+}
+
+export function startCalloutsTurnTimer(gameId: string, durationMs: number) {
+  clearCalloutsTurnTimer(gameId);
+
+  if (durationMs <= 0) {
+    return;
+  }
+
+  const timeout = setTimeout(async () => {
+    calloutsTurnTimers.delete(gameId);
+    try {
+      const game = await getGameById(gameId);
+      if (!game || game.mode !== "CODENAMES" || game.status !== "PLAYING" || !game.state) {
+        return;
+      }
+
+      const timedOutTeam = game.state.activeTeam;
+      game.state.log.push({
+        id: generateId(8),
+        type: "TURN_END",
+        team: timedOutTeam,
+        actorName: "Timer",
+        timestamp: Date.now(),
+      });
+
+      game.state.activeTeam = timedOutTeam === "ATTACK" ? "DEFENSE" : "ATTACK";
+      game.state.phase = "CLUE";
+      game.state.turnNumber += 1;
+      delete game.state.currentClue;
+      game.state.guessesLeft = 0;
+      game.state.guessesMadeThisTurn = 0;
+
+      if (game.settings.turnTimeSec !== -1 && game.settings.turnTimeSec >= 15) {
+        const nextMs = game.settings.turnTimeSec * 1000;
+        game.state.turnEndTime = Date.now() + nextMs;
+        startCalloutsTurnTimer(game.id, nextMs);
+      } else {
+        delete game.state.turnEndTime;
+      }
+
+      const saved = await saveGame(game);
+      if (ioInstance) {
+        emitCalloutsToPlayers(ioInstance, saved);
+      }
+    } catch (err) {
+      console.error(`[CalloutsTimer] Failed to advance turn for game ${gameId}`, err);
+    }
+  }, durationMs);
+
+  calloutsTurnTimers.set(gameId, timeout);
+}
+
+export function clearAllCalloutsTimers() {
+  for (const timeout of calloutsTurnTimers.values()) {
+    clearTimeout(timeout);
+  }
+  calloutsTurnTimers.clear();
+}

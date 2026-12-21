@@ -61,6 +61,7 @@ export interface CalloutsState {
   activeTeam: CalloutsTeam;
   phase: CalloutsPhase;
   turnNumber: number;
+  turnEndTime?: number;
   cards: CalloutsCard[];
   attackRemaining: number;
   defenseRemaining: number;

@@ -14,6 +14,10 @@ import { AppError } from "@/shared/utils/error.js";
 import { getPlayerById } from "@/modules/player/service.js";
 import { generateId } from "@/shared/utils/generateId.js";
 import { buildCalloutsDeck } from "@/shared/consts/calloutsDeck.js";
+import {
+  clearCalloutsTurnTimer,
+  startCalloutsTurnTimer,
+} from "./timer.js";
 
 const MIN_CALLOUTS_PLAYERS = 4;
 const MAX_CALLOUTS_PLAYERS = 10;
@@ -329,6 +333,14 @@ export async function startCalloutsGame(
     log: [],
   };
 
+  if (game.settings.turnTimeSec !== -1 && game.settings.turnTimeSec >= 15) {
+    const durationMs = game.settings.turnTimeSec * 1000;
+    game.state.turnEndTime = Date.now() + durationMs;
+    startCalloutsTurnTimer(game.id, durationMs);
+  } else {
+    delete game.state.turnEndTime;
+  }
+
   return await saveGame(game);
 }
 
@@ -421,6 +433,15 @@ function advanceCalloutsTurn(game: Game) {
   delete game.state.currentClue;
   game.state.guessesLeft = 0;
   game.state.guessesMadeThisTurn = 0;
+
+  if (game.settings.turnTimeSec !== -1 && game.settings.turnTimeSec >= 15) {
+    const durationMs = game.settings.turnTimeSec * 1000;
+    game.state.turnEndTime = Date.now() + durationMs;
+    startCalloutsTurnTimer(game.id, durationMs);
+  } else {
+    delete game.state.turnEndTime;
+    clearCalloutsTurnTimer(game.id);
+  }
 }
 
 export async function finishCalloutsGame(
@@ -449,6 +470,9 @@ export async function finishCalloutsGame(
     team: winnerTeam,
     timestamp: Date.now(),
   });
+
+  clearCalloutsTurnTimer(game.id);
+  delete game.state.turnEndTime;
 
   const saved = await saveGame(game);
   await saveGameToDB(saved);

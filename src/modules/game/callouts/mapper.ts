@@ -45,6 +45,7 @@ export interface CalloutsGameDTO {
     activeTeam: CalloutsTeam;
     phase: CalloutsPhase;
     turnNumber: number;
+    turnEndTime?: number | null;
     cards: CalloutsCardDTO[];
     attackRemaining: number;
     defenseRemaining: number;
@@ -95,6 +96,7 @@ export function calloutsMapper(game: Game, playerId: string): CalloutsGameDTO {
     activeTeam: state.activeTeam,
     phase: state.phase,
     turnNumber: state.turnNumber,
+    ...(state.turnEndTime != null && { turnEndTime: state.turnEndTime }),
     cards: state.cards.map((card) => ({
       index: card.index,
       word: card.word,
