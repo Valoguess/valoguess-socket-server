@@ -17,6 +17,28 @@ const MAX_PARTY_SIZE = 10;
 
 const partyKey = (partyId: string) => `${PARTY_PREFIX}${partyId}`;
 
+const partyLocks = new Map<string, Promise<unknown>>();
+
+async function withPartyLock<T>(partyId: string, fn: () => Promise<T>): Promise<T> {
+  const previous = partyLocks.get(partyId) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const chained = previous.then(() => current);
+  partyLocks.set(partyId, chained);
+
+  await previous;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (partyLocks.get(partyId) === chained) {
+      partyLocks.delete(partyId);
+    }
+  }
+}
+
 export async function partyExists(partyId: string) {
   return (await redis.exists(partyKey(partyId))) === 1;
 }
@@ -51,33 +73,35 @@ export async function createParty(leader: PartyMember) {
 }
 
 export async function leaveParty(partyId: string, playerId: string) {
-  const party = await getPartyById(partyId);
+  return await withPartyLock(partyId, async () => {
+    const party = await getPartyById(partyId);
 
-  if (!party) {
-    throw new AppError("Party not found", "PARTY_NOT_FOUND", 404);
-  }
+    if (!party) {
+      throw new AppError("Party not found", "PARTY_NOT_FOUND", 404);
+    }
 
-  const playerIndex = party.members.findIndex((p) => p.id === playerId);
-  
-  if (playerIndex === -1) {
-    throw new AppError("Player not found in party", "PLAYER_NOT_FOUND", 404);
-  }
+    const playerIndex = party.members.findIndex((p) => p.id === playerId);
+    
+    if (playerIndex === -1) {
+      throw new AppError("Player not found in party", "PLAYER_NOT_FOUND", 404);
+    }
 
-  party.members.splice(playerIndex, 1);
-  party.seriesScore = {};
+    party.members.splice(playerIndex, 1);
+    party.seriesScore = {};
 
-  if (party.leaderId === playerId && party.members.length > 0) {
-    party.leaderId = party.members[0]!.id;
-  }
+    if (party.leaderId === playerId && party.members.length > 0) {
+      party.leaderId = party.members[0]!.id;
+    }
 
-  await updatePlayerParty(playerId, null);
+    await updatePlayerParty(playerId, null);
 
-  if (party.members.length === 0) {
-    await deleteParty(partyId);
-    return null;
-  } else {
-    return await saveParty(party);
-  }
+    if (party.members.length === 0) {
+      await deleteParty(partyId);
+      return null;
+    } else {
+      return await saveParty(party);
+    }
+  });
 }
 
 export async function reconnectPlayerToParty(
@@ -85,21 +109,23 @@ export async function reconnectPlayerToParty(
   playerId: string,
   socketId: string,
 ) {
-  const party = await getPartyById(partyId);
+  return await withPartyLock(partyId, async () => {
+    const party = await getPartyById(partyId);
 
-  if (!party) {
-    return null;
-  }
+    if (!party) {
+      return null;
+    }
 
-  const player = party.members.find((p) => p.id === playerId);
+    const player = party.members.find((p) => p.id === playerId);
 
-  if (!player) {
-    return null;
-  }
+    if (!player) {
+      return null;
+    }
 
-  player.socketId = socketId;
+    player.socketId = socketId;
 
-  return await saveParty(party);
+    return await saveParty(party);
+  });
 }
 
 export async function invitePlayerToParty(
@@ -153,12 +179,12 @@ export async function invitePlayerToParty(
 }
 
 export async function acceptPartyInvite(partyId: string, playerId: string) {
-  const player = await getPlayerById(playerId);
-  if (!player) {
+  const initialPlayer = await getPlayerById(playerId);
+  if (!initialPlayer) {
     throw new AppError("Player not found", "PLAYER_NOT_FOUND", 404);
   }
 
-  if (player.gameId) {
+  if (initialPlayer.gameId) {
     throw new AppError(
       "Cannot join a party while in a game",
       "PLAYER_IN_GAME",
@@ -166,52 +192,67 @@ export async function acceptPartyInvite(partyId: string, playerId: string) {
     );
   }
 
-  const party = await getPartyById(partyId);
-  if (!party) {
-    throw new AppError("Party not found", "PARTY_NOT_FOUND", 404);
-  }
-
-  if (party.members.some((member) => member.id === player.id)) {
-    return { party, previousPartyId: null, previousParty: null };
-  }
-
-  if (party.members.length >= MAX_PARTY_SIZE) {
-    throw new AppError("Party is full", "PARTY_FULL", 400);
-  }
-
-  const hostState = await getPlayerById(party.leaderId);
-  if (hostState?.gameId) {
-    throw new AppError(
-      "Party is currently in a game",
-      "PARTY_IN_GAME",
-      400,
-    );
-  }
-
   let previousPartyId: string | null = null;
   let previousParty: Party | null = null;
 
-  if (player.partyId && player.partyId !== party.id) {
-    previousPartyId = player.partyId;
+  if (initialPlayer.partyId && initialPlayer.partyId !== partyId) {
+    previousPartyId = initialPlayer.partyId;
     try {
-      previousParty = await leaveParty(player.partyId, player.id);
+      previousParty = await leaveParty(initialPlayer.partyId, initialPlayer.id);
     } catch {
       previousParty = null;
     }
   }
 
-  const partyMember = {
-    id: player.id,
-    name: player.name,
-    socketId: player.socketId!,
-  };
+  return await withPartyLock(partyId, async () => {
+    const player = await getPlayerById(playerId);
+    if (!player) {
+      throw new AppError("Player not found", "PLAYER_NOT_FOUND", 404);
+    }
 
-  party.members.push(partyMember);
-  party.seriesScore = {};
-  await updatePlayerParty(player.id, party.id);
+    if (player.gameId) {
+      throw new AppError(
+        "Cannot join a party while in a game",
+        "PLAYER_IN_GAME",
+        400,
+      );
+    }
 
-  const savedParty = await saveParty(party);
-  return { party: savedParty, previousPartyId, previousParty };
+    const party = await getPartyById(partyId);
+    if (!party) {
+      throw new AppError("Party not found", "PARTY_NOT_FOUND", 404);
+    }
+
+    if (party.members.some((member) => member.id === player.id)) {
+      return { party, previousPartyId, previousParty };
+    }
+
+    if (party.members.length >= MAX_PARTY_SIZE) {
+      throw new AppError("Party is full", "PARTY_FULL", 400);
+    }
+
+    const hostState = await getPlayerById(party.leaderId);
+    if (hostState?.gameId) {
+      throw new AppError(
+        "Party is currently in a game",
+        "PARTY_IN_GAME",
+        400,
+      );
+    }
+
+    const partyMember = {
+      id: player.id,
+      name: player.name,
+      socketId: player.socketId!,
+    };
+
+    party.members.push(partyMember);
+    party.seriesScore = {};
+    await updatePlayerParty(player.id, party.id);
+
+    const savedParty = await saveParty(party);
+    return { party: savedParty, previousPartyId, previousParty };
+  });
 }
 
 export async function kickPlayerFromParty(
@@ -234,45 +275,49 @@ export async function kickPlayerFromParty(
     throw new AppError("Player not in party", "PLAYER_NOT_IN_PARTY", 400);
   }
 
-  const party = await getPartyById(currPlayer.partyId);
-  if (!party) {
-    throw new AppError("Party not found", "PARTY_NOT_FOUND", 404);
-  }
+  const partyId = currPlayer.partyId;
 
-  if (party.leaderId !== currPlayer.id) {
-    throw new AppError(
-      "Only the party leader can kick players",
-      "NOT_PARTY_LEADER",
-      403,
+  return await withPartyLock(partyId, async () => {
+    const party = await getPartyById(partyId);
+    if (!party) {
+      throw new AppError("Party not found", "PARTY_NOT_FOUND", 404);
+    }
+
+    if (party.leaderId !== currPlayer.id) {
+      throw new AppError(
+        "Only the party leader can kick players",
+        "NOT_PARTY_LEADER",
+        403,
+      );
+    }
+
+    const kickedPlayer = await getPlayerById(kickedPlayerId);
+    if (!kickedPlayer) {
+      throw new AppError("Kicked player not found", "PLAYER_NOT_FOUND", 404);
+    }
+
+    if (kickedPlayer.partyId !== party.id) {
+      throw new AppError(
+        "Kicked player is not in the party",
+        "PLAYER_NOT_IN_PARTY",
+        400,
+      );
+    }
+
+    party.members = party.members.filter(
+      (member) => member.id !== kickedPlayerId,
     );
-  }
+    party.seriesScore = {};
 
-  const kickedPlayer = await getPlayerById(kickedPlayerId);
-  if (!kickedPlayer) {
-    throw new AppError("Kicked player not found", "PLAYER_NOT_FOUND", 404);
-  }
+    kickedPlayer.partyId = null;
 
-  if (kickedPlayer.partyId !== party.id) {
-    throw new AppError(
-      "Kicked player is not in the party",
-      "PLAYER_NOT_IN_PARTY",
-      400,
-    );
-  }
+    const [updatedParty, updatedPlayer] = await Promise.all([
+      saveParty(party),
+      savePlayer(kickedPlayer),
+    ]);
 
-  party.members = party.members.filter(
-    (member) => member.id !== kickedPlayerId,
-  );
-  party.seriesScore = {};
-
-  kickedPlayer.partyId = null;
-
-  const [updatedParty, updatedPlayer] = await Promise.all([
-    saveParty(party),
-    savePlayer(kickedPlayer),
-  ]);
-
-  return { updatedParty, kickedPlayerSocketId: updatedPlayer.socketId };
+    return { updatedParty, kickedPlayerSocketId: updatedPlayer.socketId };
+  });
 }
 
 export async function recordSeriesWin(
@@ -284,19 +329,23 @@ export async function recordSeriesWin(
     return null;
   }
 
-  const party = await getPartyById(player.partyId);
-  if (!party) {
-    return null;
-  }
+  const partyId = player.partyId;
 
-  const memberIds = new Set(party.members.map((m) => m.id));
-  if (!playerIds.every((id) => memberIds.has(id))) {
-    return null;
-  }
+  return await withPartyLock(partyId, async () => {
+    const party = await getPartyById(partyId);
+    if (!party) {
+      return null;
+    }
 
-  const nextScore: Record<string, number> = { ...(party.seriesScore ?? {}) };
-  nextScore[winnerId] = (nextScore[winnerId] ?? 0) + 1;
-  party.seriesScore = nextScore;
+    const memberIds = new Set(party.members.map((m) => m.id));
+    if (!playerIds.every((id) => memberIds.has(id))) {
+      return null;
+    }
 
-  return await saveParty(party);
+    const nextScore: Record<string, number> = { ...(party.seriesScore ?? {}) };
+    nextScore[winnerId] = (nextScore[winnerId] ?? 0) + 1;
+    party.seriesScore = nextScore;
+
+    return await saveParty(party);
+  });
 }
