@@ -67,4 +67,4 @@ volumes:
 
 networks:
   valoguess:
-    name: valoguess
+    external: true
