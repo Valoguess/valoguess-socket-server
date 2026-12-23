@@ -16,6 +16,7 @@ export const ClientEvents = {
 
   PARTY_LEAVE: "party:leave",
   PARTY_KICK: "party:kick",
+  PARTY_SET_MODE: "party:mode:set",
 
   PARTY_INVITE_SEND: "party:invite:send",
   PARTY_INVITE_ACCEPT: "party:invite:accept",

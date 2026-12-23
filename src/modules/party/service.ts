@@ -10,6 +10,7 @@ import { redis } from "@/setup/redis.js";
 import { AppError } from "@/shared/utils/error.js";
 import { areFriends } from "@/modules/friends/repository.js";
 import { generateId } from "@/shared/utils/generateId.js";
+import type { GameMode } from "@/modules/game/core/types.js";
 
 const PARTY_PREFIX = "party:";
 const PARTY_TTL = 60 * 30 // 30 mins
@@ -62,14 +63,45 @@ export async function deleteParty(partyId: string) {
 
 export async function createParty(leader: PartyMember) {
   const partyId = generateId(6);
-  const party = {
+  const party: Party = {
     id: partyId,
     leaderId: leader.id,
     members: [leader],
+    selectedMode: "GUESS_AGENT",
     seriesScore: {},
   };
 
   return await saveParty(party);
+}
+
+export async function setPartySelectedMode(
+  leaderId: string,
+  mode: GameMode,
+): Promise<Party> {
+  const player = await getPlayerById(leaderId);
+  if (!player?.partyId) {
+    throw new AppError("Player is not in a party", "PLAYER_NOT_IN_PARTY", 400);
+  }
+
+  const partyId = player.partyId;
+
+  return await withPartyLock(partyId, async () => {
+    const party = await getPartyById(partyId);
+    if (!party) {
+      throw new AppError("Party not found", "PARTY_NOT_FOUND", 404);
+    }
+
+    if (party.leaderId !== leaderId) {
+      throw new AppError(
+        "Only the party host can change the game mode",
+        "NOT_PARTY_LEADER",
+        403,
+      );
+    }
+
+    party.selectedMode = mode;
+    return await saveParty(party);
+  });
 }
 
 export async function leaveParty(partyId: string, playerId: string) {

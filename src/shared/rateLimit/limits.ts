@@ -27,6 +27,11 @@ export const RATE_LIMITS: Partial<Record<string, TokenBucketConfig>> = {
     refillRate: 1,
   },
 
+  [ClientEvents.PARTY_SET_MODE]: {
+    maxTokens: 6,
+    refillRate: 2,
+  },
+
   [ClientEvents.PLAYER_HEARTBEAT]: {
     maxTokens: 2,
     refillRate: 0.04,

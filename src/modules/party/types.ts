@@ -9,6 +9,7 @@ export type Party = {
   id: string;
   leaderId: string;
   members: PartyMember[];
+  selectedMode?: GameMode;
   seriesScore?: Record<string, number>;
   lastGameMode?: GameMode;
   lastGameSettings?: GuessAgentSettings | CalloutsSettings;

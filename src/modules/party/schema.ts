@@ -25,3 +25,7 @@ export const partyKickInput = z.object({
 export const partyChatMessageInput = z.object({
   message: z.string().trim().min(1).max(500),
 });
+
+export const partySetModeInput = z.object({
+  mode: z.enum(["GUESS_AGENT", "CODENAMES"]),
+});

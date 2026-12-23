@@ -7,6 +7,7 @@ import {
   partyKickInput,
   partyIdInput,
   partyChatMessageInput,
+  partySetModeInput,
 } from "./schema.js";
 
 import {
@@ -16,6 +17,7 @@ import {
   invitePlayerToParty,
   kickPlayerFromParty,
   leaveParty,
+  setPartySelectedMode,
 } from "./service.js";
 
 import { AppError } from "@/shared/utils/error.js";
@@ -197,6 +199,15 @@ export function partyListener(io: Server, socket: Socket) {
         }
       }
 
+      io.to(updatedParty.id).emit(ServerEvents.PARTY_SYNC, updatedParty);
+    }),
+  );
+
+  socket.on(
+    ClientEvents.PARTY_SET_MODE,
+    asyncHandler(socket, async (payload) => {
+      const { mode } = partySetModeInput.parse(payload);
+      const updatedParty = await setPartySelectedMode(socket.data.id, mode);
       io.to(updatedParty.id).emit(ServerEvents.PARTY_SYNC, updatedParty);
     }),
   );

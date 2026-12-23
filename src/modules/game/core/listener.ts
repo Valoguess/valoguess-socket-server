@@ -79,6 +79,7 @@ async function launchGuessAgentGame(
 
   const game = await createGuessAgentGame(hostId, party.members, settings);
 
+  party.selectedMode = "GUESS_AGENT";
   party.lastGameMode = "GUESS_AGENT";
   party.lastGameSettings = game.settings;
   await saveParty(party);
@@ -104,6 +105,7 @@ async function launchCalloutsGame(
     rotateFrom,
   );
 
+  party.selectedMode = "CODENAMES";
   party.lastGameMode = "CODENAMES";
   party.lastGameSettings = game.settings;
   if (game.mode === "CODENAMES" && game.state) {
