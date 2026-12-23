@@ -9,22 +9,42 @@ import {
 } from "@/modules/admin/service.js";
 import { clearAllTurnTimers } from "@/modules/game/guess-agent/timer.js";
 import { clearAllCalloutsTimers } from "@/modules/game/callouts/timer.js";
+import ENV from "./env";
 
-const runHelmet = helmet();
 const PORT = Number(process.env.PORT ?? 5000);
 let io: Server | null = null;
 
+const runHelmet = helmet({
+  crossOriginResourcePolicy: { policy: "cross-origin" },
+});
+
 const httpServer = createServer((req, res) => {
+  const pathname = (req.url ?? "/").split("?")[0];
+
+  if (pathname === "/socket.io" || pathname!.startsWith("/socket.io/")) {
+    return;
+  }
+
+  const origin = req.headers.origin;
+  if (origin && origin === ENV.NEXTJS_URL) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  }
+
+  if (req.method === "OPTIONS") {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
+
   runHelmet(req, res, (err) => {
     if (err) {
       res.statusCode = 500;
-      res.end(
-        "Helmet failed for some unexpected reason. Was it configured correctly?",
-      );
+      res.end("Helmet error");
       return;
     }
-
-    const pathname = (req.url ?? "/").split("?")[0];
 
     if (pathname === "/health" || pathname === "/") {
       const redisReady = redis.status === "ready";
