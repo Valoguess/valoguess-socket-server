@@ -1,6 +1,6 @@
 services:
   socket-server:
-    build: ghcr.io/valoguess/valoguess-socket-server:${IMAGE_TAG:-latest}
+    image: ghcr.io/valoguess/valoguess-socket-server:${IMAGE_TAG:-latest}
     restart: unless-stopped
     ports:
       - "5000:5000"
