@@ -33,6 +33,19 @@ export const giveClueSchema = z.object({
   count: z.number().int().min(0).max(9),
 });
 
+export const toggleMarkSchema = z.object({
+  cardIndex: z.number().int().min(0).max(24),
+  turnNumber: z.number().int().min(1).optional(),
+});
+
 export const revealCardSchema = z.object({
   cardIndex: z.number().int().min(0).max(24),
+  turnNumber: z.number().int().min(1).optional(),
 });
+
+export const endTurnSchema = z
+  .object({
+    turnNumber: z.number().int().min(1).optional(),
+  })
+  .optional()
+  .default({});

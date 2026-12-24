@@ -52,6 +52,7 @@ export interface CalloutsGameDTO {
     currentClue?: CalloutsClue;
     guessesLeft: number;
     guessesMadeThisTurn: number;
+    cardMarks: Record<string, string[]>;
     log: CalloutsLogEntry[];
     result?: CalloutsResult;
   };
@@ -110,6 +111,7 @@ export function calloutsMapper(game: Game, playerId: string): CalloutsGameDTO {
     ...(state.currentClue && { currentClue: state.currentClue }),
     guessesLeft: state.guessesLeft,
     guessesMadeThisTurn: state.guessesMadeThisTurn,
+    cardMarks: state.cardMarks ?? {},
     log: state.log,
     ...(state.result && { result: state.result }),
   };

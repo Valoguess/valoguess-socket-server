@@ -62,6 +62,11 @@ export const RATE_LIMITS: Partial<Record<string, TokenBucketConfig>> = {
     refillRate: 1,
   },
 
+  [ClientEvents.CALLOUTS_TOGGLE_MARK]: {
+    maxTokens: 12,
+    refillRate: 4,
+  },
+
   [ClientEvents.CALLOUTS_REVEAL_CARD]: {
     maxTokens: 5,
     refillRate: 2,

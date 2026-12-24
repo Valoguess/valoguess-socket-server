@@ -68,6 +68,7 @@ export interface CalloutsState {
   currentClue?: CalloutsClue;
   guessesLeft: number;
   guessesMadeThisTurn: number;
+  cardMarks?: Record<string, string[]>;
   playerStates: Record<string, CalloutsPlayerState>;
   log: CalloutsLogEntry[];
   result?: CalloutsResult;

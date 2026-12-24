@@ -46,6 +46,7 @@ export const ClientEvents = {
   CALLOUTS_SET_TEAM: "callouts:team:set",
   CALLOUTS_RANDOMIZE_TEAMS: "callouts:teams:randomize",
   CALLOUTS_GIVE_CLUE: "callouts:clue:give",
+  CALLOUTS_TOGGLE_MARK: "callouts:card:mark",
   CALLOUTS_REVEAL_CARD: "callouts:card:reveal",
   CALLOUTS_END_TURN: "callouts:turn:end",
 

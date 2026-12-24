@@ -5,12 +5,15 @@ import {
   randomizeCalloutsTeams,
   revealCalloutsCard,
   setCalloutsPlayerTeam,
+  toggleCalloutsCardMark,
 } from "./service.js";
 import { emitCalloutsToPlayers } from "./mapper.js";
 import {
+  endTurnSchema,
   giveClueSchema,
   revealCardSchema,
   setCalloutsTeamSchema,
+  toggleMarkSchema,
 } from "./schema.js";
 import { cleanupGame } from "../core/cleanup.js";
 import { asyncHandler } from "@/shared/utils/asyncHandler.js";
@@ -49,10 +52,30 @@ export function calloutsGameListener(io: Server, socket: Socket) {
   );
 
   socket.on(
+    ClientEvents.CALLOUTS_TOGGLE_MARK,
+    asyncHandler(socket, async (payload) => {
+      const { cardIndex, turnNumber } = toggleMarkSchema.parse(payload);
+      const { game, changed } = await toggleCalloutsCardMark(
+        socket.data.id,
+        cardIndex,
+        turnNumber,
+      );
+      if (changed) {
+        emitCalloutsToPlayers(io, game);
+      }
+    }),
+  );
+
+  socket.on(
     ClientEvents.CALLOUTS_REVEAL_CARD,
     asyncHandler(socket, async (payload) => {
-      const { cardIndex } = revealCardSchema.parse(payload);
-      const game = await revealCalloutsCard(socket.data.id, cardIndex);
+      const { cardIndex, turnNumber } = revealCardSchema.parse(payload);
+      const { game, changed } = await revealCalloutsCard(
+        socket.data.id,
+        cardIndex,
+        turnNumber,
+      );
+      if (!changed) return;
 
       emitCalloutsToPlayers(
         io,
@@ -70,9 +93,15 @@ export function calloutsGameListener(io: Server, socket: Socket) {
 
   socket.on(
     ClientEvents.CALLOUTS_END_TURN,
-    asyncHandler(socket, async () => {
-      const game = await endCalloutsTurn(socket.data.id);
-      emitCalloutsToPlayers(io, game);
+    asyncHandler(socket, async (payload) => {
+      const { turnNumber } = endTurnSchema.parse(payload);
+      const { game, changed } = await endCalloutsTurn(
+        socket.data.id,
+        turnNumber,
+      );
+      if (changed) {
+        emitCalloutsToPlayers(io, game);
+      }
     }),
   );
 }
