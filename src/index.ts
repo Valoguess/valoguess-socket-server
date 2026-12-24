@@ -9,6 +9,9 @@ import {
 } from "@/modules/admin/service.js";
 import { clearAllTurnTimers } from "@/modules/game/guess-agent/timer.js";
 import { clearAllCalloutsTimers } from "@/modules/game/callouts/timer.js";
+import { setServerShuttingDown } from "@/modules/player/presence.js";
+import { rehydrateActiveGameTimers } from "@/modules/game/core/recovery.js";
+import { ServerEvents } from "@/shared/consts/events.js";
 import ENV from "./env";
 
 const PORT = Number(process.env.PORT ?? 5000);
@@ -94,6 +97,7 @@ io = createSocketServer(httpServer);
 httpServer.listen(PORT, () => {
   console.log(`🚀 Socket Server running `);
   console.log(`   Local: http://localhost:${PORT}`);
+  void rehydrateActiveGameTimers();
 });
 
 let isShuttingDown = false;
@@ -101,6 +105,7 @@ let isShuttingDown = false;
 async function shutdown(signal: string) {
   if (isShuttingDown) return;
   isShuttingDown = true;
+  setServerShuttingDown(true);
   console.log(`[Shutdown] Received ${signal}, closing gracefully...`);
 
   const forceExitTimer = setTimeout(() => {
@@ -111,6 +116,13 @@ async function shutdown(signal: string) {
 
   clearAllTurnTimers();
   clearAllCalloutsTimers();
+
+  if (io) {
+    io.emit(ServerEvents.SERVER_RESTARTING, {
+      message: "Restarting game servers...",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
 
   await new Promise<void>((resolve) => {
     if (!io) {

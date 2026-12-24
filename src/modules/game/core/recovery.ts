@@ -1,0 +1,60 @@
+import { redis } from "@/setup/redis.js";
+import type { Game } from "./types.js";
+import { startCalloutsTurnTimer } from "../callouts/timer.js";
+import { startGameStartTimer, startTurnTimer } from "../guess-agent/timer.js";
+
+const GAME_PREFIX = "game:";
+
+export async function rehydrateActiveGameTimers(): Promise<void> {
+  try {
+    let cursor = "0";
+    let rearmed = 0;
+
+    do {
+      const [nextCursor, keys] = await redis.scan(
+        cursor,
+        "MATCH",
+        `${GAME_PREFIX}*`,
+        "COUNT",
+        100,
+      );
+      cursor = nextCursor;
+
+      if (keys.length === 0) continue;
+
+      const values = await redis.mget(...keys);
+      const now = Date.now();
+
+      for (const raw of values) {
+        if (!raw) continue;
+        const game = JSON.parse(raw) as Game;
+
+        if (game.mode === "CODENAMES") {
+          if (game.status === "PLAYING" && game.state?.turnEndTime != null) {
+            const remainingMs = Math.max(1000, game.state.turnEndTime - now);
+            startCalloutsTurnTimer(game.id, remainingMs);
+            rearmed += 1;
+          }
+          continue;
+        }
+
+        if (game.mode === "GUESS_AGENT") {
+          if (game.status === "STARTING") {
+            startGameStartTimer(game.id, game.hostId, 1000);
+            rearmed += 1;
+          } else if (game.status === "PLAYING" && game.state?.turnEndTime != null) {
+            const remainingMs = Math.max(1000, game.state.turnEndTime - now);
+            startTurnTimer(game.id, remainingMs);
+            rearmed += 1;
+          }
+        }
+      }
+    } while (cursor !== "0");
+
+    if (rearmed > 0) {
+      console.log(`[Recovery] Re-armed timers for ${rearmed} active game(s)`);
+    }
+  } catch (err) {
+    console.error("[Recovery] Failed to rehydrate active game timers:", err);
+  }
+}

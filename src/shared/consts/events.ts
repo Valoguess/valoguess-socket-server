@@ -73,6 +73,7 @@ export const ServerEvents = {
   GAME_END: "game:end",
 
   OPPONENT_DISCONNECTED: "opponent:disconnected",
+  SERVER_RESTARTING: "server:restarting",
 
   ERROR: "app:error",
 } as const;

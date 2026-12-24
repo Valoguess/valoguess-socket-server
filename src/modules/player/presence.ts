@@ -28,6 +28,11 @@ import { ServerEvents } from "@/shared/consts/events.js";
 
 const RECONNECT_GRACE_PERIOD = 60_000;
 const disconnectTimers = new Map<string, NodeJS.Timeout>();
+let serverShuttingDown = false;
+
+export function setServerShuttingDown(value: boolean) {
+  serverShuttingDown = value;
+}
 
 function clearDisconnectTimer(playerId: string) {
   const existing = disconnectTimers.get(playerId);
@@ -121,6 +126,10 @@ export async function handleConnection(io: Server, socket: Socket) {
 }
 
 export async function handleDisconnect(io: Server, socket: Socket) {
+  if (serverShuttingDown) {
+    return;
+  }
+
   try {
     const player = await getPlayerById(socket.data.id);
 
