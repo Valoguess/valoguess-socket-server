@@ -1,88 +1,63 @@
 # ValoGuess Socket Server
 
-This is the real-time server for
-[ValoGuess](https://github.com/Valoguess/valoguess). It handles parties,
-player presence, and live matches over Socket.IO.
+Real-time Socket.IO backend for **[ValoGuess](https://github.com/Valoguess/valoguess)** ([valoguess.fun](https://valoguess.fun)). Manages live parties, player presence, game state, turn timers, and rate limiting using Redis, with persistent match history stored in PostgreSQL.
 
-The web app handles sign-in and most profile-related actions. This
-server verifies the client's JWT, manages active game state, and uses
-Redis for temporary data.
+## What It Handles
 
-## How it works
+- **Private parties:** create and join rooms with shareable codes/links, host-controlled game mode sync (`party:mode:set`), party chat, and optional friend invites.
+- **Guess the Agent (`1v1`):** server-authoritative match flow, secret agent assignment, preset and freeform questions, guesses, timers, and series rematches.
+- **Callouts (`4–10 players`):** Attack vs Defense 5×5 word deduction, server-masked IGL keycards (Operatives never receive unrevealed card colors), clue validation, turn timers, Spike instant-loss, and rotated-IGL rematches.
+- **Clock sync (`time:sync`):** RTT-based server time offset sync so turn timers stay accurate across clients.
+- **Reconnects:** 60-second grace period to restore party and active match state after disconnects.
+- **Rate limiting & safety:** Redis token-bucket rate limiting (`EVALSHA`), connection caps (`MAX_CONNECTIONS`), JWT/JWKS verification against the web app, Zod payload validation, and graceful shutdown.
+- **Operations:** `/health` endpoint for readiness checks and a protected `/admin/overview` snapshot endpoint for active connections and rooms.
+- **Match history:** persists completed matches for both game modes to PostgreSQL via Drizzle ORM.
 
-The socket server verifies JWTs against the JWKS endpoint exposed by the
-Next.js app. PostgreSQL stores persistent records, while Redis holds
-live state such as parties, active games, presence, and rate-limit data.
+## Stack
 
-## Screenshots
+- Node.js 22+, TypeScript, Socket.IO
+- Redis (`ioredis`) with auto-pipelining and Lua token buckets
+- PostgreSQL with Drizzle ORM
+- `jose` (JWT/JWKS verification)
+- Zod (event payload validation)
+- `helmet` (HTTP security headers)
+- `pnpm`, `tsdown`, `tsx`
 
-![Party lobby](public/showcase/lobby-in-party.webp)
+## Local Development
 
-![Friends and lobby](public/showcase/lobby.webp)
+Prerequisites: Node.js 22+, `pnpm`, Redis, PostgreSQL, and the [ValoGuess web app](https://github.com/Valoguess/valoguess) running locally for JWT/JWKS verification.
 
-![Guess the Agent match](public/showcase/game.webp)
-
-![Match history](public/showcase/match-history.webp)
-
-## Current features
-
--   **Parties:** create and join parties, invite friends, and use party
-    chat.
--   **Friends and presence:** sync friend requests and show online
-    status.
--   **Guess the Agent:** run 1v1 matches with preset or freeform
-    questions, turn timers, and secret-agent handling.
--   **Reconnects:** players can reconnect within a 60-second grace
-    period and restore their party or match state.
--   **Rate limiting:** Redis-backed token buckets limit incoming socket
-    events.
--   **Match history:** completed matches are saved to PostgreSQL.
-
-## Tech stack
-
--   Node.js, TypeScript, and Socket.IO
--   Redis with `ioredis`
--   PostgreSQL with Drizzle ORM
--   `jose` for JWT/JWKS verification
--   Zod for validation
--   `helmet` for HTTP security headers
--   pnpm, `tsdown`, and `tsx`
-
-## Run locally
-
-You'll need Node.js 22 or later, pnpm, Redis, PostgreSQL, and the
-[ValoGuess web app](https://github.com/Valoguess/valoguess) running
-locally for authentication.
-
-Clone the repo and install dependencies:
-
-``` bash
+```bash
 git clone https://github.com/Valoguess/valoguess-socket-server.git
 cd valoguess-socket-server
 pnpm install
-```
-
-Copy the example environment file to `.env` and fill in your own values:
-
-``` bash
 cp .env.example .env
 ```
 
-A `compose.yml` is also included for redis:
+Fill in `.env` with your local Redis, PostgreSQL, and auth/JWKS settings. You can start Redis and PostgreSQL with the included compose file:
 
-``` bash
+```bash
 docker compose up -d
 ```
 
 Start the development server:
 
-``` bash
+```bash
 pnpm run dev
 ```
 
-## Related repository
+## Contributing
 
--   [ValoGuess web app](https://github.com/Valoguess/valoguess)
+Contributions are welcome! Open an issue or pull request for bug fixes, game-logic improvements, performance tweaks, or new game mode handlers.
+
+Workflow:
+1. Fork the repository and create a branch from `main`.
+2. Make your changes and run `pnpm exec tsc --noEmit` to verify types.
+3. Open a pull request describing the change and how you tested it.
+
+## Related Repository
+
+- [ValoGuess Web App](https://github.com/Valoguess/valoguess) — Next.js frontend, auth, landing pages, and match history UI.
 
 ## License
 
