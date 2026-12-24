@@ -5,6 +5,14 @@ const normalizedPartyId = z
   .transform((val) => val.trim().replace(/^#/, "").toLowerCase())
   .pipe(z.string().min(1));
 
+
+export const partyCreateInput = z
+  .object({
+    selectedMode: z.enum(["GUESS_AGENT", "CODENAMES"]).optional(),
+  })
+  .optional()
+  .default({});
+
 export const partyIdInput = z.object({
   partyId: normalizedPartyId,
 });

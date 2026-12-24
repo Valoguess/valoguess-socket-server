@@ -8,6 +8,7 @@ import {
   partyIdInput,
   partyChatMessageInput,
   partySetModeInput,
+  partyCreateInput,
 } from "./schema.js";
 
 import {
@@ -27,7 +28,9 @@ import { ClientEvents, ServerEvents } from "@/shared/consts/events.js";
 export function partyListener(io: Server, socket: Socket) {
   socket.on(
     ClientEvents.PARTY_CREATE,
-    asyncHandler(socket, async () => {
+    asyncHandler(socket, async (payload) => {
+      const { selectedMode } = partyCreateInput.parse(payload);
+
       const currPlayer = await getPlayerById(socket.data.id);
       if (!currPlayer) {
         throw new AppError("Player not found", "PLAYER_NOT_FOUND", 404);
@@ -50,7 +53,7 @@ export function partyListener(io: Server, socket: Socket) {
         ...(currPlayer.tagline && { tagline: currPlayer.tagline }),
       };
 
-      const party = await createParty(leader);
+      const party = await createParty(leader, selectedMode ?? undefined);
       socket.join(party.id);
 
       currPlayer.partyId = party.id;

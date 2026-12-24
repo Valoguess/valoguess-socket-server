@@ -61,13 +61,13 @@ export async function deleteParty(partyId: string) {
   await redis.del(partyKey(partyId));
 }
 
-export async function createParty(leader: PartyMember) {
+export async function createParty(leader: PartyMember, selectedMode?: GameMode) {
   const partyId = generateId(6);
   const party: Party = {
     id: partyId,
     leaderId: leader.id,
     members: [leader],
-    selectedMode: "GUESS_AGENT",
+    selectedMode: selectedMode ?? "GUESS_AGENT",
     seriesScore: {},
   };
 
