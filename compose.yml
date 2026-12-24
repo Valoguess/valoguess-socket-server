@@ -1,6 +1,6 @@
 services:
   socket-server:
-    build: .
+    build: ghcr.io/valoguess/valoguess-socket-server:${IMAGE_TAG:-latest}
     restart: unless-stopped
     ports:
       - "5000:5000"
@@ -24,8 +24,6 @@ services:
     image: postgres:18-alpine
     restart: unless-stopped
     shm_size: 128mb
-    ports:
-      - "5432:5432"
     volumes:
       - pg-data:/var/lib/postgresql
     environment:
@@ -49,8 +47,6 @@ services:
         "--appendonly", "yes",
         "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}"
       ]
-    ports:
-      - "6379:6379"
     volumes:
       - redis-data:/data
     healthcheck:
