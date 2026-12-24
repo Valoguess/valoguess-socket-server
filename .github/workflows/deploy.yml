@@ -88,13 +88,13 @@ jobs:
 
           cd ~/repos/valoguess-socket-server
 
-          echo "Deploying Valoguess Socket Server: $IMAGE_TAG"
+          echo "Deploying Socket.IO: $IMAGE_TAG"
 
-          docker compose pull
-          docker compose up -d --remove-orphans --wait
+          docker compose pull socket-server
+          docker compose up -d --no-deps --wait socket-server
 
           echo "Deployment status:"
-          docker compose ps
+          docker compose ps socket-server
 
           EOF
 
