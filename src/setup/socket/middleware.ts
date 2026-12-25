@@ -27,6 +27,16 @@ function sanitizeShortString(value: unknown, maxLen: number): string | undefined
   return trimmed.slice(0, maxLen);
 }
 
+function sanitizeImageUrl(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 300) return undefined;
+  if (trimmed.startsWith("https://") || trimmed.startsWith("/")) {
+    return trimmed;
+  }
+  return undefined;
+}
+
 export async function setSocketData(socket: Socket, next: (err?: any) => void) {
   try {
     const token = socket.handshake.auth.token;
@@ -38,11 +48,15 @@ export async function setSocketData(socket: Socket, next: (err?: any) => void) {
     }
 
     const payload = await validateToken(token);
+    const nextBanner = sanitizeShortString(payload.banner, 32);
+    const nextTagline = sanitizeShortString(payload.tagline, 48);
+    const nextImage = sanitizeImageUrl(payload.image);
     socket.data = {
       id: payload.id as string,
       name: payload.name as string,
-      banner: sanitizeShortString(payload.banner, 32),
-      tagline: sanitizeShortString(payload.tagline, 48),
+      ...(nextBanner !== undefined && { banner: nextBanner }),
+      ...(nextTagline !== undefined && { tagline: nextTagline }),
+      ...(nextImage !== undefined && { image: nextImage }),
     };
 
     next();
@@ -69,11 +83,16 @@ export const refreshAuth = (socket: Socket) => async (token: string) => {
   const nextName = payload.name as string;
   const nextBanner = sanitizeShortString(payload.banner, 32);
   const nextTagline = sanitizeShortString(payload.tagline, 48);
+  const nextImage = sanitizeImageUrl(payload.image);
 
   socket.handshake.auth.token = token;
   socket.data.name = nextName;
-  socket.data.banner = nextBanner;
-  socket.data.tagline = nextTagline;
+  if (nextBanner !== undefined) socket.data.banner = nextBanner;
+  else delete socket.data.banner;
+  if (nextTagline !== undefined) socket.data.tagline = nextTagline;
+  else delete socket.data.tagline;
+  if (nextImage !== undefined) socket.data.image = nextImage;
+  else delete socket.data.image;
 
   const player = await getPlayerById(socket.data.id);
   if (player) {
@@ -82,6 +101,8 @@ export const refreshAuth = (socket: Socket) => async (token: string) => {
     else delete player.banner;
     if (nextTagline !== undefined) player.tagline = nextTagline;
     else delete player.tagline;
+    if (nextImage !== undefined) player.image = nextImage;
+    else delete player.image;
     await savePlayer(player);
   }
 };

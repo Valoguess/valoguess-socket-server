@@ -55,8 +55,12 @@ export async function handleConnection(io: Server, socket: Socket) {
     if (player) {
       player.socketId = socket.id;
       player.name = socket.data.name;
-      player.banner = socket.data.banner;
-      player.tagline = socket.data.tagline;
+      if (socket.data.banner !== undefined) player.banner = socket.data.banner;
+      else delete player.banner;
+      if (socket.data.tagline !== undefined) player.tagline = socket.data.tagline;
+      else delete player.tagline;
+      if (socket.data.image !== undefined) player.image = socket.data.image;
+      else delete player.image;
       await savePlayer(player);
 
       if (player.partyId) {
@@ -66,8 +70,9 @@ export async function handleConnection(io: Server, socket: Socket) {
           socket.id,
           {
             name: socket.data.name,
-            banner: socket.data.banner,
-            tagline: socket.data.tagline,
+            ...(socket.data.banner !== undefined && { banner: socket.data.banner }),
+            ...(socket.data.tagline !== undefined && { tagline: socket.data.tagline }),
+            ...(socket.data.image !== undefined && { image: socket.data.image }),
           },
         );
         if (party) {

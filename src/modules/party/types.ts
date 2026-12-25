@@ -22,4 +22,5 @@ export interface PartyMember {
   socketId: string;
   banner?: string;
   tagline?: string;
+  image?: string;
 }

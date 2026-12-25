@@ -51,6 +51,7 @@ export function partyListener(io: Server, socket: Socket) {
         socketId: socket.id,
         ...(currPlayer.banner && { banner: currPlayer.banner }),
         ...(currPlayer.tagline && { tagline: currPlayer.tagline }),
+        ...(currPlayer.image && { image: currPlayer.image }),
       };
 
       const party = await createParty(leader, selectedMode ?? undefined);
@@ -82,6 +83,7 @@ export function partyListener(io: Server, socket: Socket) {
           socketId: socket.id,
           ...(currPlayer.banner && { banner: currPlayer.banner }),
           ...(currPlayer.tagline && { tagline: currPlayer.tagline }),
+          ...(currPlayer.image && { image: currPlayer.image }),
         });
 
         socket.join(party.id);

@@ -140,7 +140,7 @@ export async function reconnectPlayerToParty(
   partyId: string,
   playerId: string,
   socketId: string,
-  profile?: { name?: string; banner?: string; tagline?: string },
+  profile?: { name?: string; banner?: string; tagline?: string; image?: string },
 ) {
   return await withPartyLock(partyId, async () => {
     const party = await getPartyById(partyId);
@@ -159,6 +159,7 @@ export async function reconnectPlayerToParty(
     if (profile?.name) player.name = profile.name;
     if (profile?.banner !== undefined) player.banner = profile.banner;
     if (profile?.tagline !== undefined) player.tagline = profile.tagline;
+    if (profile?.image !== undefined) player.image = profile.image;
 
     return await saveParty(party);
   });
@@ -282,6 +283,7 @@ export async function acceptPartyInvite(partyId: string, playerId: string) {
       socketId: player.socketId!,
       ...(player.banner && { banner: player.banner }),
       ...(player.tagline && { tagline: player.tagline }),
+      ...(player.image && { image: player.image }),
     };
 
     party.members.push(partyMember);

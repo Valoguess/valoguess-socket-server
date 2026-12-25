@@ -16,4 +16,5 @@ export interface SocketData {
   name: string;
   banner?: string;
   tagline?: string;
+  image?: string;
 }
