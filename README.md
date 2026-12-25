@@ -15,7 +15,7 @@ Real-time Socket.IO backend for **[ValoGuess](https://github.com/Valoguess/valog
 
 ## Stack
 
-- Node.js 22+, TypeScript, Socket.IO
+- Node.js 24+, TypeScript, Socket.IO
 - Redis (`ioredis`) with auto-pipelining and Lua token buckets
 - PostgreSQL with Drizzle ORM
 - `jose` (JWT/JWKS verification)
@@ -25,7 +25,7 @@ Real-time Socket.IO backend for **[ValoGuess](https://github.com/Valoguess/valog
 
 ## Local Development
 
-Prerequisites: Node.js 22+, `pnpm`, Redis, PostgreSQL, and the [ValoGuess web app](https://github.com/Valoguess/valoguess) running locally for JWT/JWKS verification.
+Prerequisites: Node.js 24+, `pnpm`, Redis, PostgreSQL, and the [ValoGuess web app](https://github.com/Valoguess/valoguess) running locally for JWT/JWKS verification.
 
 ```bash
 git clone https://github.com/Valoguess/valoguess-socket-server.git

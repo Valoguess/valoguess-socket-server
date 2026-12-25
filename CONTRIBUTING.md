@@ -11,7 +11,7 @@ Thanks for helping improve **ValoGuess Socket Server**! This repository powers r
 
 ## Local Setup
 
-You'll need **Node.js 22+**, **pnpm**, **Redis**, **PostgreSQL**, and the [ValoGuess web app](https://github.com/Valoguess/valoguess) running locally for JWT/JWKS authentication.
+You'll need **Node.js 24+**, **pnpm**, **Redis**, **PostgreSQL**, and the [ValoGuess web app](https://github.com/Valoguess/valoguess) running locally for JWT/JWKS authentication.
 
 ```bash
 git clone https://github.com/Valoguess/valoguess-socket-server.git
