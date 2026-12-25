@@ -91,7 +91,7 @@ export type Friendship = typeof friendship.$inferSelect;
 export const gameModeEnum = pgEnum("game_mode", [
   "GUESS_AGENT",
   "IMPOSTER",
-  "CODENAMES",
+  "CALLOUTS",
 ]);
 
 export const game = pgTable(

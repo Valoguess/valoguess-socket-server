@@ -33,7 +33,7 @@ export function startCalloutsTurnTimer(gameId: string, durationMs: number) {
     try {
       const saved = await withCalloutsLock(gameId, async () => {
         const game = await getGameById(gameId);
-        if (!game || game.mode !== "CODENAMES" || game.status !== "PLAYING" || !game.state) {
+        if (!game || game.mode !== "CALLOUTS" || game.status !== "PLAYING" || !game.state) {
           return null;
         }
 

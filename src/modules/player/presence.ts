@@ -212,7 +212,7 @@ async function handlePlayerInactive(io: Server, playerId: string) {
       if (game) {
         switch (game.mode) {
           case "GUESS_AGENT":
-          case "CODENAMES": {
+          case "CALLOUTS": {
             const updatedGame = await leaveGame(game.id, player.id);
 
             if (updatedGame) {

@@ -105,10 +105,10 @@ async function launchCalloutsGame(
     rotateFrom,
   );
 
-  party.selectedMode = "CODENAMES";
-  party.lastGameMode = "CODENAMES";
+  party.selectedMode = "CALLOUTS";
+  party.lastGameMode = "CALLOUTS";
   party.lastGameSettings = game.settings;
-  if (game.mode === "CODENAMES" && game.state) {
+  if (game.mode === "CALLOUTS" && game.state) {
     party.lastCalloutsTeams = game.state.playerStates;
   }
   await saveParty(party);
@@ -154,7 +154,7 @@ export function gameCoreListener(io: Server, socket: Socket) {
         case "GUESS_AGENT":
           await launchGuessAgentGame(io, party, currPlayerId, parsed.settings);
           break;
-        case "CODENAMES":
+        case "CALLOUTS":
           await launchCalloutsGame(
             io,
             party,
@@ -218,7 +218,7 @@ export function gameCoreListener(io: Server, socket: Socket) {
           startGameStartTimer(updatedGame.id, currPlayerId, timeUntilStart);
           break;
         }
-        case "CODENAMES": {
+        case "CALLOUTS": {
           const settings =
             (party.lastGameSettings as CalloutsSettings | undefined) ??
             DefaultCalloutsSettings;
@@ -293,12 +293,12 @@ export function gameCoreListener(io: Server, socket: Socket) {
           startGameStartTimer(updatedGame.id, currPlayerId, timeUntilStart);
           break;
         }
-        case "CODENAMES": {
+        case "CALLOUTS": {
           const updatedGame = await startCalloutsGame(
             player.gameId,
             currPlayerId,
           );
-          if (player.partyId && updatedGame.mode === "CODENAMES" && updatedGame.state) {
+          if (player.partyId && updatedGame.mode === "CALLOUTS" && updatedGame.state) {
             const party = await getPartyById(player.partyId);
             if (party) {
               party.lastCalloutsTeams = updatedGame.state.playerStates;

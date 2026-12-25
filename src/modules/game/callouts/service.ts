@@ -191,7 +191,7 @@ export async function createCalloutsGame(
 
   const game: Game = {
     ...baseGame,
-    mode: "CODENAMES",
+    mode: "CALLOUTS",
     settings,
     state: {
       startingTeam: "ATTACK",
@@ -226,7 +226,7 @@ export async function setCalloutsPlayerTeam(
   const gameId = actor.gameId;
   return await withCalloutsLock(gameId, async () => {
     const game = await getGameById(gameId);
-    if (!game || game.mode !== "CODENAMES" || !game.state) {
+    if (!game || game.mode !== "CALLOUTS" || !game.state) {
       throw new AppError("Callouts game not found", "GAME_NOT_FOUND", 404);
     }
 
@@ -273,7 +273,7 @@ export async function randomizeCalloutsTeams(actorId: string): Promise<Game> {
   const gameId = actor.gameId;
   return await withCalloutsLock(gameId, async () => {
     const game = await getGameById(gameId);
-    if (!game || game.mode !== "CODENAMES" || !game.state) {
+    if (!game || game.mode !== "CALLOUTS" || !game.state) {
       throw new AppError("Callouts game not found", "GAME_NOT_FOUND", 404);
     }
 
@@ -304,7 +304,7 @@ export async function startCalloutsGame(
 ): Promise<Game> {
   return await withCalloutsLock(gameId, async () => {
     const game = await getGameById(gameId);
-    if (!game || game.mode !== "CODENAMES" || !game.state) {
+    if (!game || game.mode !== "CALLOUTS" || !game.state) {
       throw new AppError("Callouts game not found", "GAME_NOT_FOUND", 404);
     }
 
@@ -368,7 +368,7 @@ export async function giveCalloutsClue(
   const gameId = player.gameId;
   return await withCalloutsLock(gameId, async () => {
     const game = await getGameById(gameId);
-    if (!game || game.mode !== "CODENAMES" || !game.state) {
+    if (!game || game.mode !== "CALLOUTS" || !game.state) {
       throw new AppError("Callouts game not found", "GAME_NOT_FOUND", 404);
     }
 
@@ -441,7 +441,7 @@ export async function giveCalloutsClue(
 }
 
 function advanceCalloutsTurn(game: Game) {
-  if (game.mode !== "CODENAMES" || !game.state) return;
+  if (game.mode !== "CALLOUTS" || !game.state) return;
   game.state.activeTeam = oppositeTeam(game.state.activeTeam);
   game.state.phase = "CLUE";
   game.state.turnNumber += 1;
@@ -469,7 +469,7 @@ export async function finishCalloutsGame(
     return game;
   }
 
-  if (game.mode !== "CODENAMES" || !game.state) {
+  if (game.mode !== "CALLOUTS" || !game.state) {
     throw new AppError("Invalid Callouts game", "GAME_NOT_FOUND", 404);
   }
 
@@ -509,7 +509,7 @@ export async function toggleCalloutsCardMark(
   const gameId = player.gameId;
   return await withCalloutsLock(gameId, async () => {
     const game = await getGameById(gameId);
-    if (!game || game.mode !== "CODENAMES" || !game.state) {
+    if (!game || game.mode !== "CALLOUTS" || !game.state) {
       throw new AppError("Callouts game not found", "GAME_NOT_FOUND", 404);
     }
 
@@ -587,7 +587,7 @@ export async function revealCalloutsCard(
   const gameId = player.gameId;
   return await withCalloutsLock(gameId, async () => {
     const game = await getGameById(gameId);
-    if (!game || game.mode !== "CODENAMES" || !game.state) {
+    if (!game || game.mode !== "CALLOUTS" || !game.state) {
       throw new AppError("Callouts game not found", "GAME_NOT_FOUND", 404);
     }
 
@@ -708,7 +708,7 @@ export async function endCalloutsTurn(
   const gameId = player.gameId;
   return await withCalloutsLock(gameId, async () => {
     const game = await getGameById(gameId);
-    if (!game || game.mode !== "CODENAMES" || !game.state) {
+    if (!game || game.mode !== "CALLOUTS" || !game.state) {
       throw new AppError("Callouts game not found", "GAME_NOT_FOUND", 404);
     }
 

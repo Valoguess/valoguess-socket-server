@@ -30,7 +30,7 @@ export async function rehydrateActiveGameTimers(): Promise<void> {
         if (!raw) continue;
         const game = JSON.parse(raw) as Game;
 
-        if (game.mode === "CODENAMES") {
+        if (game.mode === "CALLOUTS") {
           if (game.status === "PLAYING" && game.state?.turnEndTime != null) {
             const remainingMs = Math.max(1000, game.state.turnEndTime - now);
             startCalloutsTurnTimer(game.id, remainingMs);

@@ -41,7 +41,7 @@ export const ClientEvents = {
   QUESTION_ANSWER: "question:answer",
   GUESS_SUBMIT: "guess:submit",
 
-  // ==== CALLOUTS (CODENAMES) SPECIFIC GAME EVENTS ====
+  // ==== CALLOUTS SPECIFIC GAME EVENTS ====
 
   CALLOUTS_SET_TEAM: "callouts:team:set",
   CALLOUTS_RANDOMIZE_TEAMS: "callouts:teams:randomize",

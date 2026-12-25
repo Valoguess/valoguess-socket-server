@@ -40,7 +40,7 @@ export type GameData =
       state?: GuessAgentState;
     }
   | {
-      mode: "CODENAMES";
+      mode: "CALLOUTS";
       settings: CalloutsSettings;
       state?: CalloutsState;
     };

@@ -21,7 +21,7 @@ export function registerHandlers(io: SocketServer, socket: Socket) {
   
   guessAgentGameListener(io, socket);
 
-  // ==== CALLOUTS (CODENAMES) ====
+  // ==== CALLOUTS ====
 
   calloutsGameListener(io, socket);
 }

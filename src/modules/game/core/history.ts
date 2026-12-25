@@ -13,7 +13,7 @@ export async function saveGameToDB(game: Game) {
       switch (game.mode) {
         case "GUESS_AGENT":
           return prepareGuessAgentHistory(game);
-        case "CODENAMES":
+        case "CALLOUTS":
           return prepareCalloutsHistory(game);
         default:
           throw new Error(`History preparation not implemented`);
@@ -115,7 +115,7 @@ export function prepareGuessAgentHistory(game: Game) {
 }
 
 export function prepareCalloutsHistory(game: Game) {
-  if (game.mode !== "CODENAMES") {
+  if (game.mode !== "CALLOUTS") {
     throw new Error("Invalid game mode");
   }
 

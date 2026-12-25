@@ -8,7 +8,7 @@ export function mapGameForPlayer(game: Game, playerId: string) {
   switch (game.mode) {
     case "GUESS_AGENT":
       return guessAgentMapper(game, playerId);
-    case "CODENAMES":
+    case "CALLOUTS":
       return calloutsMapper(game, playerId);
   }
 }

@@ -32,7 +32,7 @@ export interface CalloutsCardDTO {
 
 export interface CalloutsGameDTO {
   id: string;
-  mode: "CODENAMES";
+  mode: "CALLOUTS";
   status: GameStatus;
   hostId: string;
   createdAt: number;
@@ -59,7 +59,7 @@ export interface CalloutsGameDTO {
 }
 
 export function calloutsMapper(game: Game, playerId: string): CalloutsGameDTO {
-  if (game.mode !== "CODENAMES") {
+  if (game.mode !== "CALLOUTS") {
     throw new AppError("Game is not a Callouts game", "GAME_NOT_CALLOUTS");
   }
 
@@ -70,7 +70,7 @@ export function calloutsMapper(game: Game, playerId: string): CalloutsGameDTO {
 
   const dto: CalloutsGameDTO = {
     id: game.id,
-    mode: "CODENAMES",
+    mode: "CALLOUTS",
     status: game.status,
     hostId: game.hostId,
     createdAt: game.createdAt,

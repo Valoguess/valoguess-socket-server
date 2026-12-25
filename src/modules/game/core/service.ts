@@ -74,7 +74,7 @@ export async function leaveGame(gameId: string, playerId: string) {
     switch (game.mode) {
       case "GUESS_AGENT":
         return await finishGuessAgentGame(game, remainingPlayer.id);
-      case "CODENAMES": {
+      case "CALLOUTS": {
         if (game.state) {
           const leaverState = game.state.playerStates[playerId];
           const remaining = game.players.filter((p) => p.id !== playerId);

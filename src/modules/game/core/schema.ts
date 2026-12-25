@@ -8,7 +8,7 @@ export const createGameSchema = z.discriminatedUnion("mode", [
     settings: GuessAgentSettingsSchema,
   }),
   z.object({
-    mode: z.literal("CODENAMES"),
+    mode: z.literal("CALLOUTS"),
     settings: CalloutsSettingsSchema,
   }),
 ]);

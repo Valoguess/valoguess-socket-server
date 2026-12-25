@@ -8,7 +8,7 @@ const normalizedPartyId = z
 
 export const partyCreateInput = z
   .object({
-    selectedMode: z.enum(["GUESS_AGENT", "CODENAMES"]).optional(),
+    selectedMode: z.enum(["GUESS_AGENT", "CALLOUTS"]).optional(),
   })
   .optional()
   .default({});
@@ -35,5 +35,5 @@ export const partyChatMessageInput = z.object({
 });
 
 export const partySetModeInput = z.object({
-  mode: z.enum(["GUESS_AGENT", "CODENAMES"]),
+  mode: z.enum(["GUESS_AGENT", "CALLOUTS"]),
 });
