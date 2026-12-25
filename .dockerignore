@@ -6,8 +6,10 @@ dist
 
 Dockerfile
 docker-compose.yml
+compose.yml
+compose.yaml
 
-.env
+.env*
 
 .vscode
 .idea

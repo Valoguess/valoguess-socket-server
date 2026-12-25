@@ -33,12 +33,42 @@ export const RATE_LIMITS: Partial<Record<string, TokenBucketConfig>> = {
   },
 
   [ClientEvents.PLAYER_HEARTBEAT]: {
-    maxTokens: 2,
-    refillRate: 0.04,
+    maxTokens: 5,
+    refillRate: 0.2,
   },
 
   [ClientEvents.PLAYER_UPDATE_NAME]: {
     maxTokens: 3,
+    refillRate: 0.5,
+  },
+
+  [ClientEvents.FRIEND_REQUEST_SEND]: {
+    maxTokens: 5,
+    refillRate: 0.2,
+  },
+
+  [ClientEvents.PARTY_CREATE]: {
+    maxTokens: 5,
+    refillRate: 0.5,
+  },
+
+  [ClientEvents.PARTY_INVITE_SEND]: {
+    maxTokens: 8,
+    refillRate: 1,
+  },
+
+  [ClientEvents.PARTY_INVITE_ACCEPT]: {
+    maxTokens: 8,
+    refillRate: 0.5,
+  },
+
+  [ClientEvents.GAME_CREATE]: {
+    maxTokens: 4,
+    refillRate: 0.5,
+  },
+
+  [ClientEvents.GAME_START]: {
+    maxTokens: 4,
     refillRate: 0.5,
   },
 
@@ -47,9 +77,14 @@ export const RATE_LIMITS: Partial<Record<string, TokenBucketConfig>> = {
     refillRate: 0.5,
   },
 
+  [ClientEvents.AUTH_REFRESH]: {
+    maxTokens: 5,
+    refillRate: 0.2,
+  },
+
   [ClientEvents.CALLOUTS_SET_TEAM]: {
-    maxTokens: 6,
-    refillRate: 2,
+    maxTokens: 10,
+    refillRate: 3,
   },
 
   [ClientEvents.CALLOUTS_RANDOMIZE_TEAMS]: {
