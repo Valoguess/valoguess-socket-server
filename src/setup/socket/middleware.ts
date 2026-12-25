@@ -6,6 +6,7 @@ import { AppError } from "@/shared/utils/error.js";
 import { RATE_LIMITS } from "@/shared/rateLimit/limits.js";
 import { attempt } from "@/shared/rateLimit/tokenBucket.js";
 import { getPlayerById, savePlayer } from "@/modules/player/service.js";
+import { logger } from "@/shared/logger.js";
 
 const JWKS = createRemoteJWKSet(
   new URL(`${ENV.NEXTJS_URL}/api/auth/jwks`),
@@ -46,6 +47,10 @@ export async function setSocketData(socket: Socket, next: (err?: any) => void) {
 
     next();
   } catch (error) {
+    logger.warn(
+      { reason: error instanceof Error ? error.message : "unknown" },
+      "Socket auth rejected",
+    );
     next(new AppError("Authentication error", "AUTH_ERROR", 401));
   }
 }
@@ -95,6 +100,10 @@ export function initRateLimiter(socket: Socket) {
         );
 
         if (!result.allowed) {
+          logger.warn(
+            { userId: socket.data.id, event },
+            "Socket event rate limited",
+          );
           return next(new AppError("Too many requests", "RATE_LIMITED", 429));
         }
 

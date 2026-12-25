@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { game as gameSchema, gamePlayer } from "@/db/schema";
 import type { Game } from "./types.js";
+import { logger } from "@/shared/logger.js";
 
 export async function saveGameToDB(game: Game) {
   try {
@@ -42,8 +43,15 @@ export async function saveGameToDB(game: Game) {
         );
       }
     });
+    logger.info(
+      { gameId: game.id, mode: game.mode, playerCount: history.players.length },
+      "Match persisted",
+    );
   } catch (error) {
-    console.error("Failed to save game to database:", error);
+    logger.error(
+      { err: error, gameId: game.id, mode: game.mode },
+      "Failed to save game to database",
+    );
   }
 }
 

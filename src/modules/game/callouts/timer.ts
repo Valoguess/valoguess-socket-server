@@ -3,6 +3,7 @@ import { getGameById, saveGame } from "../core/service.js";
 import { emitCalloutsToPlayers } from "./mapper.js";
 import { withCalloutsLock } from "./lock.js";
 import { generateId } from "@/shared/utils/generateId.js";
+import { logger } from "@/shared/logger.js";
 
 const TURN_GRACE_MS = 250;
 
@@ -68,7 +69,7 @@ export function startCalloutsTurnTimer(gameId: string, durationMs: number) {
         emitCalloutsToPlayers(ioInstance, saved);
       }
     } catch (err) {
-      console.error(`[CalloutsTimer] Failed to advance turn for game ${gameId}`, err);
+      logger.error({ err, gameId }, "Failed to advance Callouts turn on timer");
     }
   }, durationMs + TURN_GRACE_MS);
 

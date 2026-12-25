@@ -3,6 +3,7 @@ import type { Socket } from "socket.io";
 
 import { AppError } from "./error.js";
 import { ServerEvents } from "@/shared/consts/events.js";
+import { logger } from "@/shared/logger.js";
 
 function emitError(socket: Socket, error: AppError) {
   socket.emit(ServerEvents.ERROR, {
@@ -30,7 +31,10 @@ export function asyncHandler<T extends any[]>(
         return;
       }
 
-      console.error(err);
+      logger.error(
+        { err, userId: socket.data?.id, socketId: socket.id },
+        "Unhandled socket handler error",
+      );
       emitError(
         socket,
         new AppError("Internal server error", "INTERNAL_SERVER_ERROR", 500),

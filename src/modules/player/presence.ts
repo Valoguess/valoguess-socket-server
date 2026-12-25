@@ -25,6 +25,7 @@ import {
 
 import { AppError } from "@/shared/utils/error.js";
 import { ServerEvents } from "@/shared/consts/events.js";
+import { logger } from "@/shared/logger.js";
 
 const RECONNECT_GRACE_PERIOD = 60_000;
 const disconnectTimers = new Map<string, NodeJS.Timeout>();
@@ -115,7 +116,7 @@ export async function handleConnection(io: Server, socket: Socket) {
       }
     }
 
-    console.log(player ? player.name : socket.id, "connected");
+    logger.debug({ userId, name: player ? player.name : socket.data.name }, "Player connected");
   } catch (error) {
     if (error instanceof AppError) {
       socket.emit(ServerEvents.ERROR, {
@@ -136,7 +137,7 @@ export async function handleDisconnect(io: Server, socket: Socket) {
     if (player) {
       player.socketId = null;
       await savePlayer(player);
-      console.log(player ? player.name : socket.id, "disconnected");
+      logger.debug({ userId: player.id, name: player.name }, "Player disconnected");
 
       const friends = await getFriendsPresence(player.id);
 
@@ -169,9 +170,9 @@ export async function handleDisconnect(io: Server, socket: Socket) {
         try {
           await handlePlayerInactive(io, player.id);
         } catch (error) {
-          console.error(
-            `[Presence] Failed to handle inactive player ${player.name}:`,
-            error,
+          logger.error(
+            { err: error, userId: player.id, name: player.name },
+            "Failed to handle inactive player",
           );
         }
       }, RECONNECT_GRACE_PERIOD);
@@ -245,9 +246,6 @@ async function handlePlayerInactive(io: Server, playerId: string) {
 
     await deletePlayer(player.id);
   } catch (error) {
-    console.error(
-      `[Presence] Failed to handle inactive player ${playerId}:`,
-      error,
-    );
+    logger.error({ err: error, userId: playerId }, "Failed to handle inactive player");
   }
 }

@@ -1,6 +1,7 @@
 import type { Server } from "socket.io";
 import { beginGuessAgentGame, changeTurn } from "./service.js";
 import { emitGameToPlayers } from "./mapper.js";
+import { logger } from "@/shared/logger.js";
 
 const TURN_GRACE_MS = 250;
 
@@ -29,7 +30,7 @@ export function startGameStartTimer(
         emitGameToPlayers(ioInstance, startingGame);
       }
     } catch (err) {
-      console.error(`[Timer] Failed to begin game ${gameId}`, err);
+      logger.error({ err, gameId }, "Failed to begin Guess the Agent game");
     }
   }, delay);
 
@@ -58,7 +59,7 @@ export function startTurnTimer(roomId: string, duration: number) {
         emitGameToPlayers(ioInstance, updatedGame);
       }
     } catch (err) {
-      console.error(`[Timer] Failed to change turn for room ${roomId}`, err);
+      logger.error({ err, roomId }, "Failed to change turn for Guess the Agent room");
     }
   }, duration + TURN_GRACE_MS);
 

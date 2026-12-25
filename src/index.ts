@@ -12,6 +12,7 @@ import { clearAllCalloutsTimers } from "@/modules/game/callouts/timer.js";
 import { setServerShuttingDown } from "@/modules/player/presence.js";
 import { rehydrateActiveGameTimers } from "@/modules/game/core/recovery.js";
 import { ServerEvents } from "@/shared/consts/events.js";
+import { logger } from "@/shared/logger.js";
 import ENV from "./env";
 
 const PORT = Number(process.env.PORT ?? 5000);
@@ -69,6 +70,7 @@ const httpServer = createServer((req, res) => {
 
       const auth = isAuthorizedAdminRequest(req.headers.authorization);
       if (!auth.ok) {
+        logger.warn({ path: pathname, status: auth.status }, "Unauthorized admin overview request");
         res.statusCode = auth.status;
         res.end(JSON.stringify({ error: auth.error }));
         return;
@@ -95,8 +97,7 @@ const httpServer = createServer((req, res) => {
 io = createSocketServer(httpServer);
 
 httpServer.listen(PORT, () => {
-  console.log(`🚀 Socket Server running `);
-  console.log(`   Local: http://localhost:${PORT}`);
+  logger.info({ port: PORT }, "Socket server started");
   void rehydrateActiveGameTimers();
 });
 
@@ -106,10 +107,10 @@ async function shutdown(signal: string) {
   if (isShuttingDown) return;
   isShuttingDown = true;
   setServerShuttingDown(true);
-  console.log(`[Shutdown] Received ${signal}, closing gracefully...`);
+  logger.info({ signal }, "Shutdown signal received, closing gracefully");
 
   const forceExitTimer = setTimeout(() => {
-    console.error("[Shutdown] Forced exit after timeout");
+    logger.error("Forced exit after shutdown timeout");
     process.exit(1);
   }, 10_000);
   forceExitTimer.unref();
@@ -146,9 +147,9 @@ process.on("SIGINT", () => {
 });
 
 process.on("unhandledRejection", (reason) => {
-  console.error("[Process] Unhandled promise rejection:", reason);
+  logger.error({ err: reason }, "Unhandled promise rejection");
 });
 
 process.on("uncaughtException", (err) => {
-  console.error("[Process] Uncaught exception:", err);
+  logger.fatal({ err }, "Uncaught exception");
 });

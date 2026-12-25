@@ -2,6 +2,7 @@ import { redis } from "@/setup/redis.js";
 import type { Game } from "./types.js";
 import { startCalloutsTurnTimer } from "../callouts/timer.js";
 import { startGameStartTimer, startTurnTimer } from "../guess-agent/timer.js";
+import { logger } from "@/shared/logger.js";
 
 const GAME_PREFIX = "game:";
 
@@ -52,9 +53,9 @@ export async function rehydrateActiveGameTimers(): Promise<void> {
     } while (cursor !== "0");
 
     if (rearmed > 0) {
-      console.log(`[Recovery] Re-armed timers for ${rearmed} active game(s)`);
+      logger.info({ rearmed }, "Re-armed timers for active games");
     }
   } catch (err) {
-    console.error("[Recovery] Failed to rehydrate active game timers:", err);
+    logger.error({ err }, "Failed to rehydrate active game timers");
   }
 }

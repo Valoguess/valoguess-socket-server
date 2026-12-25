@@ -22,6 +22,7 @@ import { initRateLimiter, refreshAuth, setSocketData } from "./middleware.js";
 import { AppError } from "@/shared/utils/error.js";
 import { initTurnTimers } from "@/modules/game/guess-agent/timer.js";
 import { initCalloutsTimers } from "@/modules/game/callouts/timer.js";
+import { logger } from "@/shared/logger.js";
 
 
 export function createSocketServer(server: Server) {
@@ -44,6 +45,13 @@ export function createSocketServer(server: Server) {
 
   io.use((socket, next) => {
     if (io.engine.clientsCount >= ENV.MAX_CONNECTIONS) {
+      logger.warn(
+        {
+          clientsCount: io.engine.clientsCount,
+          maxConnections: ENV.MAX_CONNECTIONS,
+        },
+        "Connection rejected: server at capacity",
+      );
       return next(
         new AppError(
           "Server is at capacity. Please try again shortly.",

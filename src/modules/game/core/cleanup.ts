@@ -6,6 +6,7 @@ import { clearCalloutsTurnTimer } from "../callouts/timer.js";
 import { updatePlayersGame } from "@/modules/player/service.js";
 import { recordSeriesWin } from "@/modules/party/service.js";
 import { ServerEvents } from "@/shared/consts/events.js";
+import { logger } from "@/shared/logger.js";
 
 export async function cleanupGame(gameIdentifier: string | Game, io?: Server) {
   try {
@@ -35,9 +36,12 @@ export async function cleanupGame(gameIdentifier: string | Game, io?: Server) {
     await updatePlayersGame(playerIds, null);
     await deleteGame(game.id);
   } catch (error) {
-    console.error(
-      `Failed to cleanup game ${typeof gameIdentifier === "string" ? gameIdentifier : gameIdentifier.id}:`,
-      error,
+    logger.error(
+      {
+        err: error,
+        gameId: typeof gameIdentifier === "string" ? gameIdentifier : gameIdentifier.id,
+      },
+      "Failed to cleanup game",
     );
   }
 }
