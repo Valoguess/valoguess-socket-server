@@ -23,6 +23,26 @@ Real-time Socket.IO backend for **[ValoGuess](https://github.com/Valoguess/valog
 - `helmet` (HTTP security headers)
 - `pnpm`, `tsdown`, `tsx`
 
+## Benchmarks
+
+Measured directly on the production VPS (`0` errors across all tested tiers):
+
+- **VPS Hardware:** `2 vCPU` (`AMD EPYC 9454P`, `x86_64`) · `2.0 GiB RAM` (`0 B` swap)
+- **Runtime:** Docker `29.2.1` · Node.js `24` · `redis:8-alpine` · `postgres:18-alpine`
+- **Running alongside the tests:** All 4 production ValoGuess containers (Next.js web app, Socket.IO server, Redis, PostgreSQL) plus 2 unrelated services (an API container + MongoDB, ~255 MiB combined)
+- **Methodology:** The `400–2,000` player Socket.IO simultaneous burst tests ran in isolated Docker containers on the same VPS (all rooms creating, joining, starting, and playing a full round concurrently within a `0.65–3.03s` burst; `600 MiB` socket-server cap, `128 MiB` Redis cap, `MAX_CONNECTIONS=5000`, zero prod DB/Redis contact); the `100 req/s` HTTP `vegeta` burst ran directly against live `https://valoguess.fun`.
+
+| Tier | Connected | Games OK | `time:sync` | `party:join` (p50) | `CO card:reveal` (p50 / p95) |
+| --- | :---: | :---: | ---: | ---: | ---: |
+| **400p / 120g** | `400 / 400` | `120 / 120` (`0.65s`) | `9,021 req/s` | `114.5 ms` | `95.5 ms / 102.8 ms` |
+| **600p / 180g** | `600 / 600` | `180 / 180` (`0.96s`) | `7,149 req/s` | `277.1 ms` | `121.4 ms / 206.7 ms` |
+| **1,000p / 300g** | `1,000 / 1,000` | `300 / 300` (`1.45s`) | `7,311 req/s` | `354.3 ms` | `233.4 ms / 271.0 ms` |
+| **1,500p / 450g** | `1,500 / 1,500` | `450 / 450` (`2.34s`) | `7,388 req/s` | `489.2 ms` | `326.7 ms / 403.5 ms` |
+| **2,000p / 600g** | **`2,000 / 2,000`** | **`600 / 600` (`3.03s`)** | **`8,623 req/s`** | `669.6 ms` | **`460.2 ms / 577.4 ms`** |
+
+- **Peak memory at `2,000 players / 600 concurrent games`:** Socket Server `148.7 MiB` · Redis `25.8 MiB`.
+- **Production Next.js HTTP burst (`vegeta`, `valoguess.fun`):** `100 req/s × 15s` (`1,500` reqs) · `100%` HTTP 200 · `98.84 req/s` sustained · `188.7 ms` p50.
+
 ## Local Development
 
 Prerequisites: Node.js 24+, `pnpm`, Redis, PostgreSQL, and the [ValoGuess web app](https://github.com/Valoguess/valoguess) running locally for JWT/JWKS verification.
