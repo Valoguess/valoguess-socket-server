@@ -72,6 +72,8 @@ export function prepareGuessAgentHistory(game: Game) {
     summary: {
       result: result.result,
       winnerId: result.winnerId,
+      turnNumber: state.turnNumber,
+      history: state.history,
     },
 
     players: game.players.map((player) => {
@@ -135,6 +137,13 @@ export function prepareCalloutsHistory(game: Game) {
       attackRemaining: state.attackRemaining,
       defenseRemaining: state.defenseRemaining,
       turnNumber: state.turnNumber,
+      cards: state.cards.map((card) => ({
+        index: card.index,
+        word: card.word,
+        color: card.color,
+        revealed: card.revealed,
+      })),
+      log: state.log,
     },
 
     players: game.players.map((player) => {
