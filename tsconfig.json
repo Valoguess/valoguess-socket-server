@@ -47,5 +47,6 @@
     "skipLibCheck": true,
     
   },
-  "include": ["src/**/*", "tests/**/*", "src/shared/@types/**/*.d.ts"],
+  "include": ["src/**/*", "src/shared/@types/**/*.d.ts"],
+  "exclude": ["node_modules", "dist", "tests", "vitest.config.ts"],
 }

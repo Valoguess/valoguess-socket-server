@@ -15,3 +15,5 @@ compose.yaml
 .idea
 
 npm-debug.log
+tests/
+vitest.config.ts

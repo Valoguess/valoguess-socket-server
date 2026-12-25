@@ -9,7 +9,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["src/__tests__/**/*.test.ts"],
+    include: ["tests/**/*.test.ts"],
     env: {
       NODE_ENV: "test",
       NEXTJS_URL: "http://localhost:3000",
