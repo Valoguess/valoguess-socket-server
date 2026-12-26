@@ -44,6 +44,10 @@ export async function partyExists(partyId: string) {
   return (await redis.exists(partyKey(partyId))) === 1;
 }
 
+export async function touchParty(partyId: string): Promise<boolean> {
+  return (await redis.expire(partyKey(partyId), PARTY_TTL)) === 1;
+}
+
 export async function getPartyById(partyId: string) {
   const party = await redis.get(partyKey(partyId));
 
@@ -88,6 +92,7 @@ export async function setPartySelectedMode(
   return await withPartyLock(partyId, async () => {
     const party = await getPartyById(partyId);
     if (!party) {
+      await updatePlayerParty(leaderId, null);
       throw new AppError("Party not found", "PARTY_NOT_FOUND", 404);
     }
 
@@ -109,13 +114,15 @@ export async function leaveParty(partyId: string, playerId: string) {
     const party = await getPartyById(partyId);
 
     if (!party) {
-      throw new AppError("Party not found", "PARTY_NOT_FOUND", 404);
+      await updatePlayerParty(playerId, null);
+      return null;
     }
 
     const playerIndex = party.members.findIndex((p) => p.id === playerId);
     
     if (playerIndex === -1) {
-      throw new AppError("Player not found in party", "PLAYER_NOT_FOUND", 404);
+      await updatePlayerParty(playerId, null);
+      return party;
     }
 
     party.members.splice(playerIndex, 1);

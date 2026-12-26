@@ -74,9 +74,11 @@ export function partyListener(io: Server, socket: Socket) {
         throw new AppError("Player not found", "PLAYER_NOT_FOUND", 404);
       }
 
-      let party;
+      let party = currPlayer.partyId
+        ? await getPartyById(currPlayer.partyId)
+        : null;
 
-      if (!currPlayer.partyId) {
+      if (!party) {
         party = await createParty({
           id: currPlayer.id,
           name: currPlayer.name,
@@ -90,11 +92,6 @@ export function partyListener(io: Server, socket: Socket) {
         socket.emit(ServerEvents.PARTY_SYNC, party);
         currPlayer.partyId = party.id;
         await savePlayer(currPlayer);
-      } else {
-        party = await getPartyById(currPlayer.partyId);
-        if (!party) {
-          throw new AppError("Party not found", "PARTY_NOT_FOUND", 404);
-        }
       }
 
       const invitedPlayerSocketId = await invitePlayerToParty(

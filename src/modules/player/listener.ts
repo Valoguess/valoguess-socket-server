@@ -12,7 +12,10 @@ export function playerListener(io: Server, socket: Socket) {
   socket.on(
     ClientEvents.PLAYER_HEARTBEAT,
     asyncHandler(socket, async () => {
-      await handleHeartbeat(socket.data.id);
+      const { partyExpired } = await handleHeartbeat(socket.data.id);
+      if (partyExpired) {
+        socket.emit(ServerEvents.PARTY_SYNC, null);
+      }
     }),
   );
 

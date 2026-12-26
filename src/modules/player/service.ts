@@ -1,5 +1,6 @@
 import { redis } from "@/setup/redis.js";
 import { getFriends } from "@/modules/friends/repository.js";
+import { touchParty } from "@/modules/party/service.js";
 import { AppError } from "@/shared/utils/error.js";
 import type { Player } from "@/modules/player/types.js";
 
@@ -48,8 +49,19 @@ export async function handleHeartbeat(playerId: string) {
     throw new AppError("Player not found");
   }
 
+  let partyExpired = false;
+  if (player.partyId) {
+    const partyAlive = await touchParty(player.partyId);
+    if (!partyAlive) {
+      player.partyId = null;
+      partyExpired = true;
+    }
+  }
+
   player.lastHeartbeatAt = Date.now();
   await savePlayer(player);
+
+  return { partyExpired };
 }
 
 export async function updatePlayerGame(
