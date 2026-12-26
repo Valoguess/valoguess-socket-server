@@ -25,6 +25,15 @@ import {
   type CalloutsSettings,
 } from "../callouts/types.js";
 
+import {
+  createThirdWheelGame,
+  startThirdWheelGame,
+} from "../third-wheel/service.js";
+import {
+  DefaultThirdWheelSettings,
+  type ThirdWheelSettings,
+} from "../third-wheel/types.js";
+
 import { AppError } from "@/shared/utils/error.js";
 import { getPartyById, saveParty } from "@/modules/party/service.js";
 import type { Party } from "@/modules/party/types.js";
@@ -118,6 +127,33 @@ async function launchCalloutsGame(
   return game;
 }
 
+async function launchThirdWheelGame(
+  io: Server,
+  party: Party,
+  hostId: string,
+  settings: ThirdWheelSettings,
+) {
+  if (party.members.length !== 3) {
+    throw new AppError(
+      "Third Wheel mode requires exactly 3 players",
+      "INVALID_PLAYER_COUNT",
+    );
+  }
+
+  await ensureMembersNotInGame(party);
+
+  const game = await createThirdWheelGame(hostId, party.members, settings);
+
+  party.selectedMode = "THIRD_WHEEL";
+  party.lastGameMode = "THIRD_WHEEL";
+  party.lastGameSettings = game.settings;
+  await saveParty(party);
+
+  await joinSocketsToGame(io, game.id, party);
+  emitAnyGameToPlayers(io, game);
+  return game;
+}
+
 export function gameCoreListener(io: Server, socket: Socket) {
   socket.on(
     ClientEvents.GAME_CREATE,
@@ -160,6 +196,14 @@ export function gameCoreListener(io: Server, socket: Socket) {
             party,
             currPlayerId,
             parsed.settings as CalloutsSettings,
+          );
+          break;
+        case "THIRD_WHEEL":
+          await launchThirdWheelGame(
+            io,
+            party,
+            currPlayerId,
+            parsed.settings as ThirdWheelSettings,
           );
           break;
       }
@@ -230,6 +274,20 @@ export function gameCoreListener(io: Server, socket: Socket) {
             party.lastCalloutsTeams,
           );
           const started = await startCalloutsGame(game.id, currPlayerId);
+          emitAnyGameToPlayers(io, started);
+          break;
+        }
+        case "THIRD_WHEEL": {
+          const settings =
+            (party.lastGameSettings as ThirdWheelSettings | undefined) ??
+            DefaultThirdWheelSettings;
+          const game = await launchThirdWheelGame(
+            io,
+            party,
+            currPlayerId,
+            settings,
+          );
+          const started = await startThirdWheelGame(game.id, currPlayerId);
           emitAnyGameToPlayers(io, started);
           break;
         }
@@ -305,6 +363,14 @@ export function gameCoreListener(io: Server, socket: Socket) {
               await saveParty(party);
             }
           }
+          emitAnyGameToPlayers(io, updatedGame);
+          break;
+        }
+        case "THIRD_WHEEL": {
+          const updatedGame = await startThirdWheelGame(
+            player.gameId,
+            currPlayerId,
+          );
           emitAnyGameToPlayers(io, updatedGame);
           break;
         }

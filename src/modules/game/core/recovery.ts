@@ -1,6 +1,7 @@
 import { redis } from "@/setup/redis.js";
 import type { Game } from "./types.js";
 import { startCalloutsTurnTimer } from "../callouts/timer.js";
+import { startThirdWheelTimer } from "../third-wheel/timer.js";
 import { startGameStartTimer, startTurnTimer } from "../guess-agent/timer.js";
 import { logger } from "@/shared/logger.js";
 
@@ -34,6 +35,15 @@ export async function rehydrateActiveGameTimers(): Promise<void> {
           if (game.status === "PLAYING" && game.state?.turnEndTime != null) {
             const remainingMs = Math.max(1000, game.state.turnEndTime - now);
             startCalloutsTurnTimer(game.id, remainingMs);
+            rearmed += 1;
+          }
+          continue;
+        }
+
+        if (game.mode === "THIRD_WHEEL") {
+          if (game.status === "PLAYING" && game.state?.turnEndTime != null) {
+            const remainingMs = Math.max(1000, game.state.turnEndTime - now);
+            startThirdWheelTimer(game.id, remainingMs);
             rearmed += 1;
           }
           continue;

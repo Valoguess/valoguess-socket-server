@@ -22,6 +22,7 @@ import { initRateLimiter, refreshAuth, setSocketData } from "./middleware.js";
 import { AppError } from "@/shared/utils/error.js";
 import { initTurnTimers } from "@/modules/game/guess-agent/timer.js";
 import { initCalloutsTimers } from "@/modules/game/callouts/timer.js";
+import { initThirdWheelTimers } from "@/modules/game/third-wheel/timer.js";
 import { logger } from "@/shared/logger.js";
 
 
@@ -42,6 +43,7 @@ export function createSocketServer(server: Server) {
 
   initTurnTimers(io);
   initCalloutsTimers(io);
+  initThirdWheelTimers(io);
 
   io.use((socket, next) => {
     if (io.engine.clientsCount >= ENV.MAX_CONNECTIONS) {

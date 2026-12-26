@@ -50,6 +50,14 @@ export const ClientEvents = {
   CALLOUTS_REVEAL_CARD: "callouts:card:reveal",
   CALLOUTS_END_TURN: "callouts:turn:end",
 
+  // ==== THIRD WHEEL SPECIFIC GAME EVENTS ====
+
+  THIRD_WHEEL_PICK_AGENT: "third-wheel:agent:pick",
+  THIRD_WHEEL_ADD_CLUE: "third-wheel:clue:add",
+  THIRD_WHEEL_GUESS: "third-wheel:guess:submit",
+  THIRD_WHEEL_PASS: "third-wheel:round:pass",
+  THIRD_WHEEL_NEXT_ROUND: "third-wheel:round:next",
+
   // AUTH 
   AUTH_REFRESH: "auth:refresh",
 

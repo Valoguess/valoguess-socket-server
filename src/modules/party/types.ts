@@ -4,6 +4,7 @@ import type {
   CalloutsPlayerState,
   CalloutsSettings,
 } from "@/modules/game/callouts/types.js";
+import type { ThirdWheelSettings } from "@/modules/game/third-wheel/types.js";
 
 export type Party = {
   id: string;
@@ -12,7 +13,7 @@ export type Party = {
   selectedMode?: GameMode;
   seriesScore?: Record<string, number>;
   lastGameMode?: GameMode;
-  lastGameSettings?: GuessAgentSettings | CalloutsSettings;
+  lastGameSettings?: GuessAgentSettings | CalloutsSettings | ThirdWheelSettings;
   lastCalloutsTeams?: Record<string, CalloutsPlayerState>;
 };
 
