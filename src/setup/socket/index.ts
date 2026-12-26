@@ -93,7 +93,7 @@ export function createSocketServer(server: Server) {
 
     socket.on(
       ClientEvents.AUTH_REFRESH,
-      asyncHandler(socket, refreshAuth(socket)),
+      asyncHandler(socket, refreshAuth(io, socket)),
     );
 
     socket.on("disconnecting", async () => {

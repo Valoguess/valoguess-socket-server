@@ -1,4 +1,4 @@
-import type { Socket } from "socket.io";
+import type { Server, Socket } from "socket.io";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
 import ENV from "@/env.js";
@@ -6,6 +6,8 @@ import { AppError } from "@/shared/utils/error.js";
 import { RATE_LIMITS } from "@/shared/rateLimit/limits.js";
 import { attempt } from "@/shared/rateLimit/tokenBucket.js";
 import { getPlayerById, savePlayer } from "@/modules/player/service.js";
+import { getPartyById, saveParty } from "@/modules/party/service.js";
+import { ServerEvents } from "@/shared/consts/events.js";
 import { logger } from "@/shared/logger.js";
 
 const JWKS = createRemoteJWKSet(
@@ -69,7 +71,7 @@ export async function setSocketData(socket: Socket, next: (err?: any) => void) {
   }
 }
 
-export const refreshAuth = (socket: Socket) => async (token: string) => {
+export const refreshAuth = (io: Server, socket: Socket) => async (token: string) => {
   const payload = await validateToken(token);
 
   if (socket.data.id !== payload.id) {
@@ -104,6 +106,22 @@ export const refreshAuth = (socket: Socket) => async (token: string) => {
     if (nextImage !== undefined) player.image = nextImage;
     else delete player.image;
     await savePlayer(player);
+
+    if (player.partyId) {
+      const party = await getPartyById(player.partyId);
+      const member = party?.members.find((m) => m.id === player.id);
+      if (party && member) {
+        member.name = nextName;
+        if (nextBanner !== undefined) member.banner = nextBanner;
+        else delete member.banner;
+        if (nextTagline !== undefined) member.tagline = nextTagline;
+        else delete member.tagline;
+        if (nextImage !== undefined) member.image = nextImage;
+        else delete member.image;
+        await saveParty(party);
+        io.to(party.id).emit(ServerEvents.PARTY_SYNC, party);
+      }
+    }
   }
 };
 
