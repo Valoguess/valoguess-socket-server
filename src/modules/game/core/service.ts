@@ -1,7 +1,7 @@
 import type { BaseGame, Game, GamePlayer } from "./types.js";
 import { finishGame as finishGuessAgentGame } from "../guess-agent/service.js";
 import { finishCalloutsGame } from "../callouts/service.js";
-import { finishThirdWheelGame } from "../third-wheel/service.js";
+import { forfeitThirdWheelGame } from "../third-wheel/service.js";
 import { clearGameTimers } from "../guess-agent/timer.js";
 import { clearCalloutsTurnTimer } from "../callouts/timer.js";
 import { clearThirdWheelTimer } from "../third-wheel/timer.js";
@@ -103,7 +103,7 @@ export async function leaveGame(gameId: string, playerId: string) {
       }
       case "THIRD_WHEEL": {
         if (game.state) {
-          return await finishThirdWheelGame(game, "FORFEIT", playerId);
+          return await forfeitThirdWheelGame(game.id, playerId);
         }
         return null;
       }

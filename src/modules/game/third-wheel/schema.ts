@@ -40,7 +40,13 @@ export const ThirdWheelSettingsSchema = z.object({
       message: "turnTimeSec must be -1 (off) or between 15 and 180 seconds",
     })
     .default(DefaultThirdWheelSettings.turnTimeSec),
-});
+}).refine(
+  (settings) => !(settings.clueSource === "CUSTOM_ONLY" && settings.maxCustomClues === 0),
+  {
+    message: "maxCustomClues cannot be 0 when clueSource is CUSTOM_ONLY",
+    path: ["maxCustomClues"],
+  },
+);
 
 export const thirdWheelPickAgentInput = z.object({
   agentId: z.string().trim().min(1),
@@ -54,7 +60,10 @@ export const thirdWheelAddClueInput = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("CUSTOM"),
-    text: z.string().trim().min(1).max(120),
+    text: z
+      .string()
+      .transform((val) => val.replace(/\s+/g, " ").trim())
+      .pipe(z.string().min(1).max(120)),
     answer: z.enum(["YES", "NO", "HINT"]).default("HINT"),
   }),
 ]);

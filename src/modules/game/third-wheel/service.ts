@@ -88,6 +88,14 @@ export async function createThirdWheelGame(
     );
   }
 
+  if (new Set(players.map((p) => p.id)).size !== REQUIRED_THIRD_WHEEL_PLAYERS) {
+    throw new AppError(
+      "Third Wheel mode requires 3 unique players",
+      "INVALID_PLAYER_COUNT",
+      400,
+    );
+  }
+
   const baseGame = createBaseGame(hostId, players);
   const scores: Record<string, number> = {};
   for (const player of players) {
@@ -332,7 +340,26 @@ export async function addThirdWheelClue(
         );
       }
 
-      if (maxCustomClues !== -1) {
+      const normalizedText = input.text.replace(/\s+/g, " ").trim();
+      if (!normalizedText) {
+        throw new AppError("Custom clue text cannot be empty", "INVALID_CLUE", 400);
+      }
+
+      const normalizedLower = normalizedText.toLowerCase();
+      const duplicateCustom = game.state.clues.some(
+        (existing) =>
+          existing.kind === "CUSTOM" &&
+          existing.text.toLowerCase() === normalizedLower,
+      );
+      if (duplicateCustom) {
+        throw new AppError(
+          "This custom clue was already used this round",
+          "DUPLICATE_CLUE",
+          400,
+        );
+      }
+
+      if (clueSource === "HYBRID" && maxCustomClues !== -1) {
         const usedCustom = game.state.clues.filter(
           (existing) => existing.kind === "CUSTOM",
         ).length;
@@ -345,16 +372,11 @@ export async function addThirdWheelClue(
         }
       }
 
-      const trimmedText = input.text.trim();
-      if (!trimmedText) {
-        throw new AppError("Custom clue text cannot be empty", "INVALID_CLUE", 400);
-      }
-
       clue = {
         id: generateId(8),
         index: game.state.clues.length,
         kind: "CUSTOM",
-        text: trimmedText,
+        text: normalizedText,
         answer: input.answer,
         timestamp: Date.now(),
       };
@@ -367,7 +389,10 @@ export async function addThirdWheelClue(
   });
 }
 
-function resolveRound(game: Game & { mode: "THIRD_WHEEL" }) {
+function resolveRound(
+  game: Game & { mode: "THIRD_WHEEL" },
+  options?: { timedOut?: boolean },
+) {
   const state = game.state!;
   const cluesPerRound = game.settings.cluesPerRound;
   const guesserEntries = Object.entries(state.guesserStates);
@@ -402,7 +427,9 @@ function resolveRound(game: Game & { mode: "THIRD_WHEEL" }) {
   }
 
   let thirdWheelPoints = 0;
-  if (game.settings.scoringMode === "STUMP") {
+  if (options?.timedOut && state.clues.length === 0) {
+    thirdWheelPoints = 0;
+  } else if (game.settings.scoringMode === "STUMP") {
     const cluesSurvivedBeforeSolve =
       minSolveClueCount !== null ? minSolveClueCount : state.clues.length;
     thirdWheelPoints = stumpedCount * 2 + cluesSurvivedBeforeSolve;
@@ -474,6 +501,14 @@ export async function submitThirdWheelGuess(
 
     if (!game.state.boardAgentIds.includes(agentId)) {
       throw new AppError("Selected agent is not on the board", "INVALID_AGENT", 400);
+    }
+
+    if (guesserState.guesses.some((entry) => entry.agentId === agentId)) {
+      throw new AppError(
+        "You already guessed this agent this round",
+        "ALREADY_GUESSED_AGENT",
+        400,
+      );
     }
 
     const clueCountAtGuess = game.state.clues.length;
@@ -587,6 +622,19 @@ export async function finishThirdWheelGame(
   return game;
 }
 
+export async function forfeitThirdWheelGame(
+  gameId: string,
+  playerId: string,
+): Promise<(Game & { mode: "THIRD_WHEEL" }) | null> {
+  return await withThirdWheelLock(gameId, async () => {
+    const game = await getGameById(gameId);
+    if (!game || game.mode !== "THIRD_WHEEL" || game.status !== "PLAYING" || !game.state) {
+      return null;
+    }
+    return await finishThirdWheelGame(game, "FORFEIT", playerId);
+  });
+}
+
 export async function advanceThirdWheelRound(
   gameId: string,
   actorId?: string,
@@ -662,7 +710,7 @@ export async function handleThirdWheelTimeout(
     }
 
     if (game.state.roundPhase === "ACTIVE") {
-      resolveRound(game);
+      resolveRound(game, { timedOut: true });
       return (await saveGame(game)) as Game & { mode: "THIRD_WHEEL" };
     }
 

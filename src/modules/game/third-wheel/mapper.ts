@@ -2,6 +2,7 @@ import type { Server } from "socket.io";
 import type { Game, GameStatus } from "../core/types.js";
 import type {
   ThirdWheelClue,
+  ThirdWheelGuessEntry,
   ThirdWheelGuesserState,
   ThirdWheelResult,
   ThirdWheelRole,
@@ -11,6 +12,14 @@ import type {
 } from "./types.js";
 import { AppError } from "@/shared/utils/error.js";
 import { ServerEvents } from "@/shared/consts/events.js";
+
+export interface ThirdWheelGuessEntryDTO extends Omit<ThirdWheelGuessEntry, "agentId"> {
+  agentId: string | null;
+}
+
+export interface ThirdWheelGuesserStateDTO extends Omit<ThirdWheelGuesserState, "guesses"> {
+  guesses: ThirdWheelGuessEntryDTO[];
+}
 
 export interface ThirdWheelPlayerDTO {
   id: string;
@@ -39,7 +48,7 @@ export interface ThirdWheelGameDTO {
     boardAgentIds: string[];
     secretAgent: string | null;
     clues: ThirdWheelClue[];
-    guesserStates: Record<string, ThirdWheelGuesserState>;
+    guesserStates: Record<string, ThirdWheelGuesserStateDTO>;
     scores: Record<string, number>;
     roundHistory: ThirdWheelRoundSummary[];
     turnEndTime?: number | null;
@@ -87,6 +96,23 @@ export function thirdWheelMapper(
     return dto;
   }
 
+  const redactOtherGuessers =
+    game.status === "PLAYING" &&
+    state.roundPhase !== "ROUND_END" &&
+    myRole === "GUESSER";
+
+  const sanitizedGuesserStates: Record<string, ThirdWheelGuesserStateDTO> = {};
+  for (const [guesserId, gs] of Object.entries(state.guesserStates)) {
+    const shouldRedact = redactOtherGuessers && guesserId !== playerId;
+    sanitizedGuesserStates[guesserId] = {
+      ...gs,
+      guesses: gs.guesses.map((entry) => ({
+        ...entry,
+        agentId: shouldRedact ? null : entry.agentId,
+      })),
+    };
+  }
+
   dto.state = {
     myRole,
     roundNumber: state.roundNumber,
@@ -97,7 +123,7 @@ export function thirdWheelMapper(
     boardAgentIds: state.boardAgentIds,
     secretAgent: canSeeSecret ? state.secretAgent : null,
     clues: state.clues,
-    guesserStates: state.guesserStates,
+    guesserStates: sanitizedGuesserStates,
     scores: state.scores,
     roundHistory: state.roundHistory,
     ...(state.turnEndTime != null && { turnEndTime: state.turnEndTime }),
