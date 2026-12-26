@@ -16,6 +16,12 @@ const PARTY_PREFIX = "party:";
 const PARTY_TTL = 60 * 30 // 30 mins
 const MAX_PARTY_SIZE = 10;
 
+const MODE_MAX_PLAYERS: Partial<Record<GameMode, number>> = {
+  GUESS_AGENT: 2,
+  THIRD_WHEEL: 3,
+  CALLOUTS: MAX_PARTY_SIZE,
+};
+
 const partyKey = (partyId: string) => `${PARTY_PREFIX}${partyId}`;
 
 const partyLocks = new Map<string, Promise<unknown>>();
@@ -101,6 +107,15 @@ export async function setPartySelectedMode(
         "Only the party host can change the game mode",
         "NOT_PARTY_LEADER",
         403,
+      );
+    }
+
+    const maxPlayers = MODE_MAX_PLAYERS[mode];
+    if (maxPlayers && party.members.length > maxPlayers) {
+      throw new AppError(
+        `${mode === "GUESS_AGENT" ? "Guess the Agent" : "Third Wheel"} supports up to ${maxPlayers} players`,
+        "PARTY_TOO_LARGE_FOR_MODE",
+        400,
       );
     }
 
@@ -295,6 +310,13 @@ export async function acceptPartyInvite(partyId: string, playerId: string) {
 
     party.members.push(partyMember);
     party.seriesScore = {};
+
+    if (party.members.length >= 4 && (party.selectedMode === "GUESS_AGENT" || party.selectedMode === "THIRD_WHEEL")) {
+      party.selectedMode = "CALLOUTS";
+    } else if (party.members.length === 3 && party.selectedMode === "GUESS_AGENT") {
+      party.selectedMode = "THIRD_WHEEL";
+    }
+
     await updatePlayerParty(player.id, party.id);
 
     const savedParty = await saveParty(party);
