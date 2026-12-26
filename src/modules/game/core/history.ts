@@ -15,6 +15,8 @@ export async function saveGameToDB(game: Game) {
           return prepareGuessAgentHistory(game);
         case "CALLOUTS":
           return prepareCalloutsHistory(game);
+        case "THIRD_WHEEL":
+          return prepareThirdWheelHistory(game);
         default:
           throw new Error(`History preparation not implemented`);
       }
@@ -161,6 +163,52 @@ export function prepareCalloutsHistory(game: Game) {
           team,
           role,
           winnerTeam: result.winnerTeam,
+          reason: result.reason,
+        },
+      };
+    }),
+  };
+}
+
+export function prepareThirdWheelHistory(game: Game) {
+  if (game.mode !== "THIRD_WHEEL") {
+    throw new Error("Invalid game mode");
+  }
+
+  const state = game.state;
+  if (!state?.result) {
+    throw new Error("Third Wheel game has no final result");
+  }
+
+  const { result } = state;
+
+  return {
+    summary: {
+      result: result.result,
+      winnerId: result.winnerId,
+      winnerIds: result.winnerIds,
+      reason: result.reason,
+      scores: result.scores,
+      roundHistory: state.roundHistory,
+    },
+
+    players: game.players.map((player) => {
+      const score = result.scores[player.id] ?? 0;
+      const outcome: "WIN" | "DRAW" | "LOSS" =
+        result.result === "TIE"
+          ? result.winnerIds.includes(player.id)
+            ? "DRAW"
+            : "LOSS"
+          : result.winnerId === player.id
+            ? "WIN"
+            : "LOSS";
+
+      return {
+        userId: player.id,
+        name: player.name,
+        outcome,
+        details: {
+          score,
           reason: result.reason,
         },
       };

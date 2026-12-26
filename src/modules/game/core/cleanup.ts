@@ -3,6 +3,7 @@ import type { Game } from "./types.js";
 import { getGameById, deleteGame } from "./service.js";
 import { clearGameTimers } from "../guess-agent/timer.js";
 import { clearCalloutsTurnTimer } from "../callouts/timer.js";
+import { clearThirdWheelTimer } from "../third-wheel/timer.js";
 import { updatePlayersGame } from "@/modules/player/service.js";
 import { recordSeriesWin } from "@/modules/party/service.js";
 import { ServerEvents } from "@/shared/consts/events.js";
@@ -21,9 +22,10 @@ export async function cleanupGame(gameIdentifier: string | Game, io?: Server) {
 
     clearGameTimers(game.id);
     clearCalloutsTurnTimer(game.id);
+    clearThirdWheelTimer(game.id);
     const playerIds = game.players.map((player) => player.id);
 
-    if (game.mode === "GUESS_AGENT") {
+    if (game.mode === "GUESS_AGENT" || game.mode === "THIRD_WHEEL") {
       const winnerId = game.state?.result?.winnerId;
       if (winnerId) {
         const updatedParty = await recordSeriesWin(playerIds, winnerId);

@@ -1,8 +1,10 @@
 import type { BaseGame, Game, GamePlayer } from "./types.js";
 import { finishGame as finishGuessAgentGame } from "../guess-agent/service.js";
 import { finishCalloutsGame } from "../callouts/service.js";
+import { finishThirdWheelGame } from "../third-wheel/service.js";
 import { clearGameTimers } from "../guess-agent/timer.js";
 import { clearCalloutsTurnTimer } from "../callouts/timer.js";
+import { clearThirdWheelTimer } from "../third-wheel/timer.js";
 
 import { redis } from "@/setup/redis.js";
 import { AppError } from "@/shared/utils/error.js";
@@ -67,6 +69,7 @@ export async function leaveGame(gameId: string, playerId: string) {
     if (!remainingPlayer) {
       clearGameTimers(game.id);
       clearCalloutsTurnTimer(game.id);
+      clearThirdWheelTimer(game.id);
       await deleteGame(game.id);
       return null;
     }
@@ -98,12 +101,19 @@ export async function leaveGame(gameId: string, playerId: string) {
         }
         return null;
       }
+      case "THIRD_WHEEL": {
+        if (game.state) {
+          return await finishThirdWheelGame(game, "FORFEIT", playerId);
+        }
+        return null;
+      }
     }
   }
 
   game.players.splice(playerIndex, 1);
   clearGameTimers(game.id);
   clearCalloutsTurnTimer(game.id);
+  clearThirdWheelTimer(game.id);
 
   if (game.players.length === 0) {
     await deleteGame(game.id);

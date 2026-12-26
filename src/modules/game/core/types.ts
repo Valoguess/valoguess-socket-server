@@ -7,6 +7,10 @@ import type {
   CalloutsSettings,
   CalloutsState,
 } from "../callouts/types.js";
+import type {
+  ThirdWheelSettings,
+  ThirdWheelState,
+} from "../third-wheel/types.js";
 
 export type GameMode = typeof gameModeEnum.enumValues[number];
 export type GameStatus = "WAITING" | "STARTING" | "PLAYING" | "FINISHED";
@@ -43,6 +47,11 @@ export type GameData =
       mode: "CALLOUTS";
       settings: CalloutsSettings;
       state?: CalloutsState;
+    }
+  | {
+      mode: "THIRD_WHEEL";
+      settings: ThirdWheelSettings;
+      state?: ThirdWheelState;
     };
 
 export type Game = BaseGame & GameData;
