@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Game, GamePlayer } from "@/modules/game/core/types.js";
 
 const mockStore = new Map<string, string>();
-const mockPlayers = new Map<string, { id: string; name: string; socketId: string; gameId: string | null }>();
+const mockPlayers = new Map<
+  string,
+  { id: string; name: string; socketId: string; gameId: string | null }
+>();
 const mockSavedGames: Game[] = [];
 
 vi.mock("@/setup/redis.js", () => ({
@@ -43,10 +46,16 @@ vi.mock("@/modules/player/service.js", () => ({
 
 import { thirdWheelMapper } from "@/modules/game/third-wheel/mapper.js";
 import {
+  ThirdWheelSettingsSchema,
+  thirdWheelAddClueInput,
+} from "@/modules/game/third-wheel/schema.js";
+import {
   addThirdWheelClue,
   advanceThirdWheelRound,
   createThirdWheelGame,
   finishThirdWheelGame,
+  forfeitThirdWheelGame,
+  handleThirdWheelTimeout,
   passThirdWheelRound,
   pickThirdWheelAgent,
   startThirdWheelGame,
@@ -71,6 +80,28 @@ function registerPlayersForGame(gameId: string) {
   }
 }
 
+async function setupStartedGame(overrides: Partial<typeof DefaultThirdWheelSettings> = {}) {
+  const game = await createThirdWheelGame("p1", PLAYERS, {
+    ...DefaultThirdWheelSettings,
+    ...overrides,
+  });
+  registerPlayersForGame(game.id);
+  const started = await startThirdWheelGame(game.id, "p1");
+  const twId = started.state!.thirdWheelId;
+  const guessers = PLAYERS.filter((p) => p.id !== twId);
+  return {
+    gameId: game.id,
+    started,
+    twId,
+    g1: guessers[0]!.id,
+    g2: guessers[1]!.id,
+  };
+}
+
+function getGame(gameId: string) {
+  return JSON.parse(mockStore.get(gameId)!) as Game & { mode: "THIRD_WHEEL" };
+}
+
 beforeEach(() => {
   mockStore.clear();
   mockPlayers.clear();
@@ -78,40 +109,54 @@ beforeEach(() => {
   clearAllThirdWheelTimers();
 });
 
-describe("thirdWheelMapper secret hiding", () => {
-  it("hides secretAgent from Guessers during ACTIVE, shows to Third Wheel, reveals on ROUND_END and FINISHED", async () => {
-    const game = await createThirdWheelGame("p1", PLAYERS, DefaultThirdWheelSettings);
-    registerPlayersForGame(game.id);
-    const started = await startThirdWheelGame(game.id, "p1");
-    const twId = started.state!.thirdWheelId;
-    const guesserId = PLAYERS.find((p) => p.id !== twId)!.id;
+describe("thirdWheelMapper secret hiding & guess redaction", () => {
+  it("hides secretAgent and other guesser's agentId during ACTIVE, reveals on ROUND_END and FINISHED", async () => {
+    const { started, twId, g1, g2 } = await setupStartedGame({ guessesPerRound: 2 });
     const secret = started.state!.boardAgentIds[0]!;
-
     const picked = await pickThirdWheelAgent(twId, secret);
+
     const twView = thirdWheelMapper(picked, twId);
-    const guesserView = thirdWheelMapper(picked, guesserId);
+    const g1ViewBefore = thirdWheelMapper(picked, g1);
 
     expect(twView.state?.myRole).toBe("THIRD_WHEEL");
     expect(twView.state?.secretAgent).toBe(secret);
-    expect(guesserView.state?.myRole).toBe("GUESSER");
-    expect(guesserView.state?.secretAgent).toBeNull();
+    expect(g1ViewBefore.state?.myRole).toBe("GUESSER");
+    expect(g1ViewBefore.state?.secretAgent).toBeNull();
 
-    const [g1, g2] = PLAYERS.filter((p) => p.id !== twId);
-    await passThirdWheelRound(g1!.id);
-    const roundEnd = await passThirdWheelRound(g2!.id);
+    const afterG1Solve = await submitThirdWheelGuess(g1, secret);
+    expect(afterG1Solve.state!.roundPhase).toBe("ACTIVE");
+
+    const g2View = thirdWheelMapper(afterG1Solve, g2);
+    expect(g2View.state?.secretAgent).toBeNull();
+    expect(g2View.state?.guesserStates[g1]?.solved).toBe(true);
+    expect(g2View.state?.guesserStates[g1]?.guesses[0]?.correct).toBe(true);
+    expect(g2View.state?.guesserStates[g1]?.guesses[0]?.agentId).toBeNull();
+
+    const g1View = thirdWheelMapper(afterG1Solve, g1);
+    expect(g1View.state?.guesserStates[g1]?.guesses[0]?.agentId).toBe(secret);
+
+    const twViewAfter = thirdWheelMapper(afterG1Solve, twId);
+    expect(twViewAfter.state?.guesserStates[g1]?.guesses[0]?.agentId).toBe(secret);
+
+    const roundEnd = await passThirdWheelRound(g2);
     expect(roundEnd.state?.roundPhase).toBe("ROUND_END");
-    expect(thirdWheelMapper(roundEnd, guesserId).state?.secretAgent).toBe(secret);
+    const g2RoundEnd = thirdWheelMapper(roundEnd, g2);
+    expect(g2RoundEnd.state?.secretAgent).toBe(secret);
+    expect(g2RoundEnd.state?.guesserStates[g1]?.guesses[0]?.agentId).toBe(secret);
 
     const finished = await finishThirdWheelGame(roundEnd, "COMPLETED");
-    expect(thirdWheelMapper(finished, guesserId).state?.secretAgent).toBe(secret);
+    const g2Finished = thirdWheelMapper(finished, g2);
+    expect(g2Finished.state?.secretAgent).toBe(secret);
+    expect(g2Finished.state?.guesserStates[g1]?.guesses[0]?.agentId).toBe(secret);
   });
 });
 
-describe("thirdWheel service rules", () => {
-  it("rejects non-3-player create", async () => {
+describe("thirdWheel schema & player count validation", () => {
+  it("rejects non-3-player create and duplicate player IDs", async () => {
     await expect(
       createThirdWheelGame("p1", PLAYERS.slice(0, 2), DefaultThirdWheelSettings),
     ).rejects.toMatchObject({ errorCode: "INVALID_PLAYER_COUNT" });
+
     await expect(
       createThirdWheelGame(
         "p1",
@@ -119,41 +164,114 @@ describe("thirdWheel service rules", () => {
         DefaultThirdWheelSettings,
       ),
     ).rejects.toMatchObject({ errorCode: "INVALID_PLAYER_COUNT" });
+
+    await expect(
+      createThirdWheelGame(
+        "p1",
+        [PLAYERS[0]!, PLAYERS[0]!, PLAYERS[1]!],
+        DefaultThirdWheelSettings,
+      ),
+    ).rejects.toMatchObject({ errorCode: "INVALID_PLAYER_COUNT" });
   });
 
-  it("rotates Third Wheel across all 3 rounds", async () => {
-    const game = await createThirdWheelGame("p1", PLAYERS, {
-      ...DefaultThirdWheelSettings,
-      rounds: 3,
+  it("rejects CUSTOM_ONLY with maxCustomClues = 0 and normalizes custom clue whitespace", () => {
+    const invalid = ThirdWheelSettingsSchema.safeParse({
+      clueSource: "CUSTOM_ONLY",
+      maxCustomClues: 0,
     });
-    registerPlayersForGame(game.id);
-    const started = await startThirdWheelGame(game.id, "p1");
-    const seen = new Set<string>([started.state!.thirdWheelId]);
+    expect(invalid.success).toBe(false);
 
-    for (let r = 1; r <= 2; r++) {
-      const current = JSON.parse(mockStore.get(game.id)!) as Game & { mode: "THIRD_WHEEL" };
-      const twId = current.state!.thirdWheelId;
-      const guessers = PLAYERS.filter((p) => p.id !== twId);
-      await pickThirdWheelAgent(twId, current.state!.boardAgentIds[0]!);
-      await passThirdWheelRound(guessers[0]!.id);
-      await passThirdWheelRound(guessers[1]!.id);
-      const next = await advanceThirdWheelRound(game.id, "p1");
-      expect(next.state!.roundNumber).toBe(r + 1);
-      seen.add(next.state!.thirdWheelId);
+    const valid = ThirdWheelSettingsSchema.safeParse({
+      clueSource: "CUSTOM_ONLY",
+      maxCustomClues: 2,
+    });
+    expect(valid.success).toBe(true);
+
+    const clue = thirdWheelAddClueInput.parse({
+      kind: "CUSTOM",
+      text: "  Always   bottom   frags  ",
+    });
+    expect(clue.kind).toBe("CUSTOM");
+    if (clue.kind === "CUSTOM") {
+      expect(clue.text).toBe("Always bottom frags");
+      expect(clue.answer).toBe("HINT");
     }
 
-    expect(seen.size).toBe(3);
+    const emptyClue = thirdWheelAddClueInput.safeParse({
+      kind: "CUSTOM",
+      text: "     ",
+    });
+    expect(emptyClue.success).toBe(false);
   });
+});
 
-  it("validates preset + custom clues and respects clueSource/maxCustomClues", async () => {
-    const game = await createThirdWheelGame("p1", PLAYERS, {
-      ...DefaultThirdWheelSettings,
+describe("thirdWheel chaotic & wrong-role actions", () => {
+  it("blocks wrong roles, out-of-phase actions, invalid agents, and double-pick", async () => {
+    const { gameId, started, twId, g1, g2 } = await setupStartedGame();
+    const secret = started.state!.boardAgentIds[0]!;
+
+    await expect(pickThirdWheelAgent(g1, secret)).rejects.toMatchObject({
+      errorCode: "NOT_THIRD_WHEEL",
+    });
+    await expect(
+      addThirdWheelClue(twId, { kind: "CUSTOM", text: "Too early", answer: "HINT" }),
+    ).rejects.toMatchObject({ errorCode: "INVALID_PHASE" });
+    await expect(submitThirdWheelGuess(g1, secret)).rejects.toMatchObject({
+      errorCode: "INVALID_PHASE",
+    });
+    await expect(pickThirdWheelAgent(twId, "not-on-board")).rejects.toMatchObject({
+      errorCode: "INVALID_AGENT",
+    });
+
+    await pickThirdWheelAgent(twId, secret);
+
+    await expect(pickThirdWheelAgent(twId, secret)).rejects.toMatchObject({
+      errorCode: "INVALID_PHASE",
+    });
+    await expect(
+      addThirdWheelClue(g1, { kind: "CUSTOM", text: "Not my role", answer: "HINT" }),
+    ).rejects.toMatchObject({ errorCode: "NOT_THIRD_WHEEL" });
+    await expect(submitThirdWheelGuess(twId, secret)).rejects.toMatchObject({
+      errorCode: "THIRD_WHEEL_CANNOT_GUESS",
+    });
+    await expect(passThirdWheelRound(twId)).rejects.toMatchObject({
+      errorCode: "THIRD_WHEEL_CANNOT_PASS",
+    });
+    await expect(submitThirdWheelGuess(g1, "not-on-board")).rejects.toMatchObject({
+      errorCode: "INVALID_AGENT",
+    });
+
+    await passThirdWheelRound(g1);
+    await expect(passThirdWheelRound(g1)).rejects.toMatchObject({
+      errorCode: "ALREADY_DONE",
+    });
+    await expect(submitThirdWheelGuess(g1, secret)).rejects.toMatchObject({
+      errorCode: "ALREADY_PASSED",
+    });
+
+    await passThirdWheelRound(g2);
+
+    await expect(
+      addThirdWheelClue(twId, { kind: "CUSTOM", text: "Too late", answer: "HINT" }),
+    ).rejects.toMatchObject({ errorCode: "INVALID_PHASE" });
+    await expect(submitThirdWheelGuess(g2, secret)).rejects.toMatchObject({
+      errorCode: "INVALID_PHASE",
+    });
+
+    const nonHost = PLAYERS.find((p) => p.id !== "p1")!.id;
+    await expect(advanceThirdWheelRound(gameId, nonHost)).rejects.toMatchObject({
+      errorCode: "NOT_GAME_CREATOR",
+    });
+  });
+});
+
+describe("thirdWheel clue & guess duplicate/limit protection", () => {
+  it("validates preset/custom limits, duplicate custom clues, and CUSTOM_ONLY mode", async () => {
+    const { started, twId } = await setupStartedGame({
       clueSource: "HYBRID",
       maxCustomClues: 1,
+      cluesPerRound: 3,
     });
-    registerPlayersForGame(game.id);
-    const started = await startThirdWheelGame(game.id, "p1");
-    const twId = started.state!.thirdWheelId;
     await pickThirdWheelAgent(twId, started.state!.boardAgentIds[0]!);
 
     await expect(
@@ -178,101 +296,220 @@ describe("thirdWheel service rules", () => {
 
     const afterCustom = await addThirdWheelClue(twId, {
       kind: "CUSTOM",
-      text: " Always bottom frags ",
+      text: "  Lurks   Mid ",
       answer: "HINT",
     });
-    expect(afterCustom.state!.clues[1]?.text).toBe("Always bottom frags");
+    expect(afterCustom.state!.clues[1]?.text).toBe("Lurks Mid");
+
+    await expect(
+      addThirdWheelClue(twId, { kind: "CUSTOM", text: "lurks mid", answer: "HINT" }),
+    ).rejects.toMatchObject({ errorCode: "DUPLICATE_CLUE" });
 
     await expect(
       addThirdWheelClue(twId, { kind: "CUSTOM", text: "Second custom", answer: "HINT" }),
     ).rejects.toMatchObject({ errorCode: "CUSTOM_CLUE_LIMIT_REACHED" });
 
-    const presetOnly = await createThirdWheelGame("p1", PLAYERS, {
-      ...DefaultThirdWheelSettings,
-      clueSource: "PRESET_ONLY",
-    });
-    registerPlayersForGame(presetOnly.id);
-    const pStarted = await startThirdWheelGame(presetOnly.id, "p1");
-    await pickThirdWheelAgent(pStarted.state!.thirdWheelId, pStarted.state!.boardAgentIds[0]!);
-    await expect(
-      addThirdWheelClue(pStarted.state!.thirdWheelId, {
-        kind: "CUSTOM",
-        text: "Blocked",
-        answer: "HINT",
-      }),
-    ).rejects.toMatchObject({ errorCode: "CLUE_SOURCE_NOT_ALLOWED" });
-  });
-
-  it("allows guessing freely at 0 clues and scores STUMP vs SPLIT modes", async () => {
-    const stumpGame = await createThirdWheelGame("p1", PLAYERS, {
-      ...DefaultThirdWheelSettings,
-      rounds: 1,
-      cluesPerRound: 4,
-      guessesPerRound: 1,
-      scoringMode: "STUMP",
-    });
-    registerPlayersForGame(stumpGame.id);
-    const s1 = await startThirdWheelGame(stumpGame.id, "p1");
-    const tw1 = s1.state!.thirdWheelId;
-    const [g1, g2] = PLAYERS.filter((p) => p.id !== tw1);
-    const secret1 = s1.state!.boardAgentIds[0]!;
-    const wrong1 = s1.state!.boardAgentIds[1]!;
-
-    await pickThirdWheelAgent(tw1, secret1);
-    await submitThirdWheelGuess(g1!.id, secret1);
-    const stumpEnd = await submitThirdWheelGuess(g2!.id, wrong1);
-
-    expect(stumpEnd.state!.roundPhase).toBe("ROUND_END");
-    expect(stumpEnd.state!.scores[g1!.id]).toBe(4);
-    expect(stumpEnd.state!.scores[g2!.id]).toBe(0);
-    expect(stumpEnd.state!.scores[tw1]).toBe(2);
-
-    const splitGame = await createThirdWheelGame("p1", PLAYERS, {
-      ...DefaultThirdWheelSettings,
-      rounds: 1,
-      cluesPerRound: 4,
-      guessesPerRound: 1,
-      scoringMode: "SPLIT",
-    });
-    registerPlayersForGame(splitGame.id);
-    const s2 = await startThirdWheelGame(splitGame.id, "p1");
-    const tw2 = s2.state!.thirdWheelId;
-    const [sg1, sg2] = PLAYERS.filter((p) => p.id !== tw2);
-    const secret2 = s2.state!.boardAgentIds[0]!;
-    const wrong2 = s2.state!.boardAgentIds[1]!;
-
-    await pickThirdWheelAgent(tw2, secret2);
-    await addThirdWheelClue(tw2, {
+    await addThirdWheelClue(twId, {
       kind: "PRESET",
       questionId: SECOND_QUESTION_ID,
       answer: "NO",
     });
-    await submitThirdWheelGuess(sg1!.id, secret2);
-    const splitEnd = await submitThirdWheelGuess(sg2!.id, wrong2);
+    await expect(
+      addThirdWheelClue(twId, { kind: "CUSTOM", text: "Over limit", answer: "HINT" }),
+    ).rejects.toMatchObject({ errorCode: "CLUE_LIMIT_REACHED" });
 
-    expect(splitEnd.state!.scores[sg1!.id]).toBe(4);
-    expect(splitEnd.state!.scores[sg2!.id]).toBe(0);
-    expect(splitEnd.state!.scores[tw2]).toBe(3);
+    const customOnly = await setupStartedGame({
+      clueSource: "CUSTOM_ONLY",
+      maxCustomClues: 1,
+      cluesPerRound: 3,
+    });
+    await pickThirdWheelAgent(customOnly.twId, customOnly.started.state!.boardAgentIds[0]!);
+    await addThirdWheelClue(customOnly.twId, { kind: "CUSTOM", text: "First", answer: "HINT" });
+    await addThirdWheelClue(customOnly.twId, { kind: "CUSTOM", text: "Second", answer: "HINT" });
+    await expect(
+      addThirdWheelClue(customOnly.twId, {
+        kind: "PRESET",
+        questionId: FIRST_QUESTION_ID,
+        answer: "YES",
+      }),
+    ).rejects.toMatchObject({ errorCode: "CLUE_SOURCE_NOT_ALLOWED" });
+  });
 
-    const finished = await advanceThirdWheelRound(splitGame.id, "p1");
-    expect(finished.status).toBe("FINISHED");
-    expect(finished.state!.result?.result).toBe("WIN");
-    expect(finished.state!.result?.winnerId).toBe(sg1!.id);
+  it("prevents guessing the same wrong agent twice, or guessing after solved / 0 guesses left", async () => {
+    const { started, twId, g1 } = await setupStartedGame({ guessesPerRound: 2 });
+    const [secret, wrong1, wrong2] = started.state!.boardAgentIds;
+    await pickThirdWheelAgent(twId, secret!);
+
+    const firstWrong = await submitThirdWheelGuess(g1, wrong1!);
+    expect(firstWrong.state!.guesserStates[g1]?.guessesRemaining).toBe(1);
+
+    await expect(submitThirdWheelGuess(g1, wrong1!)).rejects.toMatchObject({
+      errorCode: "ALREADY_GUESSED_AGENT",
+    });
+    expect(getGame(started.id).state!.guesserStates[g1]?.guessesRemaining).toBe(1);
+
+    const secondWrong = await submitThirdWheelGuess(g1, wrong2!);
+    expect(secondWrong.state!.guesserStates[g1]?.guessesRemaining).toBe(0);
+
+    await expect(submitThirdWheelGuess(g1, secret!)).rejects.toMatchObject({
+      errorCode: "NO_GUESSES_LEFT",
+    });
+
+    const solveCase = await setupStartedGame({ guessesPerRound: 2 });
+    const solveSecret = solveCase.started.state!.boardAgentIds[0]!;
+    await pickThirdWheelAgent(solveCase.twId, solveSecret);
+    await submitThirdWheelGuess(solveCase.g1, solveSecret);
+    await expect(submitThirdWheelGuess(solveCase.g1, solveSecret)).rejects.toMatchObject({
+      errorCode: "ALREADY_SOLVED",
+    });
+  });
+});
+
+describe("thirdWheel concurrency & race conditions", () => {
+  it("serializes concurrent final guesses so resolveRound runs exactly once", async () => {
+    const { gameId, started, twId, g1, g2 } = await setupStartedGame({
+      rounds: 1,
+      guessesPerRound: 1,
+      scoringMode: "STUMP",
+    });
+    const [secret, wrong] = started.state!.boardAgentIds;
+    await pickThirdWheelAgent(twId, secret!);
+
+    await Promise.all([
+      submitThirdWheelGuess(g1, secret!),
+      submitThirdWheelGuess(g2, wrong!),
+    ]);
+
+    const finalState = getGame(gameId).state!;
+    expect(finalState.roundPhase).toBe("ROUND_END");
+    expect(finalState.roundHistory).toHaveLength(1);
+    expect(finalState.scores[g1]).toBe(4);
+    expect(finalState.scores[g2]).toBe(0);
+    expect(finalState.scores[twId]).toBe(2);
+  });
+
+  it("serializes concurrent advanceThirdWheelRound calls so match saves exactly once", async () => {
+    const { gameId, started, twId, g1, g2 } = await setupStartedGame({ rounds: 1 });
+    await pickThirdWheelAgent(twId, started.state!.boardAgentIds[0]!);
+    await passThirdWheelRound(g1);
+    await passThirdWheelRound(g2);
+
+    const results = await Promise.allSettled([
+      advanceThirdWheelRound(gameId, "p1"),
+      advanceThirdWheelRound(gameId, "p1"),
+    ]);
+
+    const fulfilled = results.filter((r) => r.status === "fulfilled");
+    const rejected = results.filter((r) => r.status === "rejected");
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
     expect(mockSavedGames).toHaveLength(1);
   });
 
-  it("handles forfeit cleanly excluding the leaving player", async () => {
-    const game = await createThirdWheelGame("p1", PLAYERS, DefaultThirdWheelSettings);
-    registerPlayersForGame(game.id);
-    const started = await startThirdWheelGame(game.id, "p1");
-    started.state!.scores.p1 = 99;
-    mockStore.set(game.id, JSON.stringify(started));
+  it("serializes concurrent forfeit and guess cleanly via lock", async () => {
+    const { gameId, started, twId, g1 } = await setupStartedGame({ rounds: 1 });
+    const secret = started.state!.boardAgentIds[0]!;
+    await pickThirdWheelAgent(twId, secret);
 
-    const forfeited = await finishThirdWheelGame(started, "FORFEIT", "p1");
-    expect(forfeited.status).toBe("FINISHED");
-    expect(forfeited.state!.result?.reason).toBe("FORFEIT");
-    expect(forfeited.state!.result?.winnerIds).not.toContain("p1");
-    expect(forfeited.state!.result?.result).toBe("TIE");
+    const [forfeitRes] = await Promise.allSettled([
+      forfeitThirdWheelGame(gameId, g1),
+      submitThirdWheelGuess(g1, secret),
+    ]);
+
+    expect(forfeitRes.status).toBe("fulfilled");
+    const finalGame = getGame(gameId);
+    expect(finalGame.status).toBe("FINISHED");
+    expect(finalGame.state!.result?.reason).toBe("FORFEIT");
+    expect(finalGame.state!.result?.winnerIds).not.toContain(g1);
+    expect(mockSavedGames).toHaveLength(1);
+  });
+});
+
+describe("thirdWheel timeouts & AFK protection", () => {
+  it("auto-picks a board agent on PICKING_AGENT timeout", async () => {
+    const { gameId, started } = await setupStartedGame();
+    const timedOut = await handleThirdWheelTimeout(gameId);
+    expect(timedOut?.state?.roundPhase).toBe("ACTIVE");
+    expect(started.state!.boardAgentIds).toContain(timedOut?.state?.secretAgent);
+  });
+
+  it("gives 0 points to an AFK Third Wheel who times out with 0 clues", async () => {
+    const { gameId, started, twId } = await setupStartedGame({ scoringMode: "STUMP" });
+    await pickThirdWheelAgent(twId, started.state!.boardAgentIds[0]!);
+
+    const timedOut = await handleThirdWheelTimeout(gameId);
+    expect(timedOut?.state?.roundPhase).toBe("ROUND_END");
+    expect(timedOut?.state?.scores[twId]).toBe(0);
+    expect(timedOut?.state?.roundHistory[0]?.thirdWheelPointsEarned).toBe(0);
+  });
+
+  it("scores normally on ACTIVE timeout when at least 1 clue was given", async () => {
+    const { gameId, started, twId } = await setupStartedGame({ scoringMode: "STUMP" });
+    await pickThirdWheelAgent(twId, started.state!.boardAgentIds[0]!);
+    await addThirdWheelClue(twId, { kind: "CUSTOM", text: "One clue", answer: "HINT" });
+
+    const timedOut = await handleThirdWheelTimeout(gameId);
+    expect(timedOut?.state?.roundPhase).toBe("ROUND_END");
+    expect(timedOut?.state?.scores[twId]).toBe(5);
+  });
+
+  it("advances and finishes the match on ROUND_END timeouts", async () => {
+    const { gameId, started, twId, g1, g2 } = await setupStartedGame({ rounds: 1 });
+    await pickThirdWheelAgent(twId, started.state!.boardAgentIds[0]!);
+    await passThirdWheelRound(g1);
+    await passThirdWheelRound(g2);
+
+    const finished = await handleThirdWheelTimeout(gameId);
+    expect(finished?.status).toBe("FINISHED");
+    expect(finished?.state?.result?.reason).toBe("COMPLETED");
+    expect(mockSavedGames).toHaveLength(1);
+  });
+});
+
+describe("thirdWheel full 3-round SPLIT match simulation", () => {
+  it("rotates Third Wheel, handles 0/1/2 solvers in SPLIT mode, and finishes with TIE or WIN", async () => {
+    const { gameId } = await setupStartedGame({
+      rounds: 3,
+      cluesPerRound: 4,
+      guessesPerRound: 1,
+      scoringMode: "SPLIT",
+    });
+
+    const seenThirdWheels = new Set<string>();
+
+    const r1 = getGame(gameId);
+    seenThirdWheels.add(r1.state!.thirdWheelId);
+    const [r1g1, r1g2] = PLAYERS.filter((p) => p.id !== r1.state!.thirdWheelId).map((p) => p.id);
+    const [r1s, r1w] = r1.state!.boardAgentIds;
+    await pickThirdWheelAgent(r1.state!.thirdWheelId, r1s!);
+    await submitThirdWheelGuess(r1g1!, r1s!);
+    await submitThirdWheelGuess(r1g2!, r1w!);
+    expect(getGame(gameId).state!.roundHistory[0]?.thirdWheelPointsEarned).toBe(3);
+
+    await advanceThirdWheelRound(gameId, "p1");
+    const r2 = getGame(gameId);
+    seenThirdWheels.add(r2.state!.thirdWheelId);
+    const [r2g1, r2g2] = PLAYERS.filter((p) => p.id !== r2.state!.thirdWheelId).map((p) => p.id);
+    const r2s = r2.state!.boardAgentIds[0]!;
+    await pickThirdWheelAgent(r2.state!.thirdWheelId, r2s);
+    await submitThirdWheelGuess(r2g1!, r2s);
+    await submitThirdWheelGuess(r2g2!, r2s);
+    expect(getGame(gameId).state!.roundHistory[1]?.thirdWheelPointsEarned).toBe(0);
+
+    await advanceThirdWheelRound(gameId, "p1");
+    const r3 = getGame(gameId);
+    seenThirdWheels.add(r3.state!.thirdWheelId);
+    const [r3g1, r3g2] = PLAYERS.filter((p) => p.id !== r3.state!.thirdWheelId).map((p) => p.id);
+    await pickThirdWheelAgent(r3.state!.thirdWheelId, r3.state!.boardAgentIds[0]!);
+    await passThirdWheelRound(r3g1!);
+    await passThirdWheelRound(r3g2!);
+    expect(getGame(gameId).state!.roundHistory[2]?.thirdWheelPointsEarned).toBe(0);
+
+    const finished = await advanceThirdWheelRound(gameId, "p1");
+    expect(seenThirdWheels.size).toBe(3);
+    expect(finished.status).toBe("FINISHED");
+    expect(finished.state!.roundHistory).toHaveLength(3);
+    expect(finished.state!.result?.winnerIds.length).toBeGreaterThanOrEqual(1);
     expect(mockSavedGames).toHaveLength(1);
   });
 });
