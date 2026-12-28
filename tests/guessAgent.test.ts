@@ -3,6 +3,7 @@ import { guessAgentMapper } from "@/modules/game/guess-agent/mapper.js";
 import { selectQuestionIds } from "@/modules/game/guess-agent/service.js";
 import { QUESTIONS } from "@/shared/consts/questions.js";
 import { partyCreateInput, partySetModeInput } from "@/modules/party/schema.js";
+import { updatePlayerNameInput } from "@/modules/player/schema.js";
 import type { Game } from "@/modules/game/core/types.js";
 
 function makeGuessAgentGame(status: Game["status"] = "PLAYING"): Game {
@@ -134,5 +135,21 @@ describe("selectQuestionIds deck algorithm", () => {
     const hard = selectQuestionIds(20, "HARD");
     const hardHigh = hard.filter((id) => QUESTIONS[id]!.difficulty === "high").length;
     expect(hardHigh).toBeGreaterThanOrEqual(11);
+  });
+});
+
+describe("updatePlayerNameInput sanitization", () => {
+  it("accepts 1-character names and emojis", () => {
+    expect(updatePlayerNameInput.parse({ name: "X" }).name).toBe("X");
+    expect(updatePlayerNameInput.parse({ name: "🔥" }).name).toBe("🔥");
+    expect(updatePlayerNameInput.parse({ name: "Jett ❤️" }).name).toBe("Jett ❤️");
+  });
+
+  it("strips zalgo marks and invisible characters", () => {
+    expect(updatePlayerNameInput.parse({ name: "T\u0336\u0301e\u0302nZ\u200B" }).name).toBe("TenZ");
+  });
+
+  it("rejects invisible-only names", () => {
+    expect(updatePlayerNameInput.safeParse({ name: "\u200B\u3164\u2800" }).success).toBe(false);
   });
 });
