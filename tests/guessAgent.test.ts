@@ -80,7 +80,11 @@ describe("party mode schemas", () => {
 });
 
 describe("selectQuestionIds deck algorithm", () => {
-  const ROLE_IDS = ["is-duelist", "is-controller", "is-initiator", "is-sentinel"];
+  it("excludes direct role questions from QUESTIONS", () => {
+    for (const id of ["is-duelist", "is-controller", "is-initiator", "is-sentinel"]) {
+      expect(QUESTIONS[id]).toBeUndefined();
+    }
+  });
 
   it("returns exact count with no duplicates and excludes retired questions", () => {
     const ids = selectQuestionIds(15, "BALANCED");
@@ -100,7 +104,7 @@ describe("selectQuestionIds deck algorithm", () => {
     }
   });
 
-  it("enforces conflict groups like max 2 role questions and max 1 heal question", () => {
+  it("enforces conflict groups like max 1 heal question", () => {
     const mutuallyExclusive = [
       ["can-heal", "can-heal-an-ally", "can-heal-self"],
       ["can-block-line-of-sight", "has-a-smoke"],
@@ -114,8 +118,6 @@ describe("selectQuestionIds deck algorithm", () => {
     for (let i = 0; i < 20; i++) {
       const ids = selectQuestionIds(15, "BALANCED");
       const idSet = new Set(ids);
-      const roleCount = ROLE_IDS.filter((id) => idSet.has(id)).length;
-      expect(roleCount).toBeLessThanOrEqual(2);
 
       for (const group of mutuallyExclusive) {
         const picked = group.filter((id) => idSet.has(id)).length;

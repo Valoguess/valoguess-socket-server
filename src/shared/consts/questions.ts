@@ -609,38 +609,6 @@ export const QUESTIONS: Record<QuestionId, Question> = {
       "Is this agent from North, Central, or South America?",
   },
 
-  "is-duelist": {
-    label: "Is a Duelist",
-    category: "unique",
-    difficulty: "low",
-    description:
-      "Is this agent in the Duelist role?",
-  },
-
-  "is-controller": {
-    label: "Is a Controller",
-    category: "unique",
-    difficulty: "low",
-    description:
-      "Is this agent in the Controller role?",
-  },
-
-  "is-initiator": {
-    label: "Is an Initiator",
-    category: "unique",
-    difficulty: "low",
-    description:
-      "Is this agent in the Initiator role?",
-  },
-
-  "is-sentinel": {
-    label: "Is a Sentinel",
-    category: "unique",
-    difficulty: "low",
-    description:
-      "Is this agent in the Sentinel role?",
-  },
-
   "wears-mask-or-helmet": {
     label: "Wears a Mask or Helmet",
     category: "unique",

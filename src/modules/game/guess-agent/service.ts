@@ -57,7 +57,6 @@ const DECK_RATIOS: Record<
 };
 
 const QUESTION_CONFLICT_GROUPS: { max: number; ids: QuestionId[] }[] = [
-  { max: 2, ids: ["is-duelist", "is-controller", "is-initiator", "is-sentinel"] },
   { max: 1, ids: ["can-heal", "can-heal-an-ally", "can-heal-self"] },
   { max: 1, ids: ["can-block-line-of-sight", "has-a-smoke"] },
   { max: 1, ids: ["can-impair-vision", "has-a-flash"] },
