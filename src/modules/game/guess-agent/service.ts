@@ -14,6 +14,7 @@ import { getPlayerById } from "@/modules/player/service.js";
 import {
   DIFFICULTY_PERCENTAGES,
   QUESTIONS,
+  type QuestionCategory,
   type QuestionDifficulty,
   type QuestionId,
 } from "@/shared/consts/questions.js";
@@ -55,6 +56,17 @@ const DECK_RATIOS: Record<
   },
 };
 
+const QUESTION_CONFLICT_GROUPS: { max: number; ids: QuestionId[] }[] = [
+  { max: 2, ids: ["is-duelist", "is-controller", "is-initiator", "is-sentinel"] },
+  { max: 1, ids: ["can-heal", "can-heal-an-ally", "can-heal-self"] },
+  { max: 1, ids: ["can-block-line-of-sight", "has-a-smoke"] },
+  { max: 1, ids: ["can-impair-vision", "has-a-flash"] },
+  { max: 1, ids: ["has-a-companion", "has-a-drone-or-bot"] },
+  { max: 1, ids: ["can-act-after-death", "can-return-after-death"] },
+  { max: 1, ids: ["can-place-utility", "has-utility-that-stays"] },
+  { max: 1, ids: ["can-deny-an-area", "can-hold-an-area"] },
+];
+
 export function selectQuestionIds(
   count: number,
   difficulty: GuessAgentDifficulty = "BALANCED",
@@ -65,37 +77,114 @@ export function selectQuestionIds(
     high: [],
   };
 
+  let activeCount = 0;
   for (const [id, question] of Object.entries(QUESTIONS)) {
+    if (question.retired) continue;
     pools[question.difficulty].push(id);
+    activeCount++;
   }
+
+  const targetCount = Math.min(Math.max(0, count), activeCount);
+  if (targetCount === 0) return [];
 
   pools.low = shuffle(pools.low);
   pools.medium = shuffle(pools.medium);
   pools.high = shuffle(pools.high);
 
   const ratio = DECK_RATIOS[difficulty] ?? DECK_RATIOS.BALANCED;
-  const lowCount = Math.round(count * ratio.low);
-  const mediumCount = Math.round(count * ratio.medium);
-  const highCount = Math.max(0, count - lowCount - mediumCount);
+  const lowCount = Math.round(targetCount * ratio.low);
+  const mediumCount = Math.round(targetCount * ratio.medium);
+  const highCount = Math.max(0, targetCount - lowCount - mediumCount);
+
+  const categoryCounts: Record<QuestionCategory, number> = {
+    offense: 0,
+    defense: 0,
+    information: 0,
+    mobility: 0,
+    control: 0,
+    support: 0,
+    utility: 0,
+    unique: 0,
+  };
+
+  const groupUsage = QUESTION_CONFLICT_GROUPS.map(() => 0);
+  const idToGroups = new Map<QuestionId, number[]>();
+  QUESTION_CONFLICT_GROUPS.forEach((group, groupIndex) => {
+    for (const id of group.ids) {
+      const existing = idToGroups.get(id);
+      if (existing) {
+        existing.push(groupIndex);
+      } else {
+        idToGroups.set(id, [groupIndex]);
+      }
+    }
+  });
 
   const selectedSet = new Set<QuestionId>();
-  const take = (bucket: QuestionDifficulty, amount: number) => {
-    for (const id of pools[bucket]) {
-      if (amount <= 0 || selectedSet.size >= count) break;
-      if (!selectedSet.has(id)) {
-        selectedSet.add(id);
-        amount--;
+
+  const canPick = (id: QuestionId, enforceConflicts: boolean) => {
+    if (selectedSet.has(id)) return false;
+    if (!enforceConflicts) return true;
+    const groups = idToGroups.get(id);
+    if (!groups) return true;
+    return groups.every(
+      (groupIndex) =>
+        groupUsage[groupIndex]! < QUESTION_CONFLICT_GROUPS[groupIndex]!.max,
+    );
+  };
+
+  const markPicked = (id: QuestionId) => {
+    selectedSet.add(id);
+    const question = QUESTIONS[id]!;
+    categoryCounts[question.category]++;
+    const groups = idToGroups.get(id);
+    if (groups) {
+      for (const groupIndex of groups) {
+        groupUsage[groupIndex]!++;
       }
     }
   };
 
-  take("low", lowCount);
-  take("medium", mediumCount);
-  take("high", highCount);
+  const take = (
+    bucket: QuestionDifficulty,
+    amount: number,
+    enforceConflicts: boolean,
+  ) => {
+    let remaining = amount;
+    while (remaining > 0 && selectedSet.size < targetCount) {
+      let bestId: QuestionId | null = null;
+      let bestCategoryCount = Infinity;
+
+      for (const id of pools[bucket]) {
+        if (!canPick(id, enforceConflicts)) continue;
+        const catCount = categoryCounts[QUESTIONS[id]!.category];
+        if (catCount < bestCategoryCount) {
+          bestCategoryCount = catCount;
+          bestId = id;
+          if (bestCategoryCount === 0) break;
+        }
+      }
+
+      if (!bestId) break;
+      markPicked(bestId);
+      remaining--;
+    }
+  };
+
+  take("low", lowCount, true);
+  take("medium", mediumCount, true);
+  take("high", highCount, true);
 
   for (const bucket of ratio.fillOrder) {
-    if (selectedSet.size >= count) break;
-    take(bucket, count - selectedSet.size);
+    if (selectedSet.size >= targetCount) break;
+    take(bucket, targetCount - selectedSet.size, true);
+  }
+
+  if (selectedSet.size < targetCount) {
+    for (const bucket of ratio.fillOrder) {
+      if (selectedSet.size >= targetCount) break;
+      take(bucket, targetCount - selectedSet.size, false);
+    }
   }
 
   return shuffle(Array.from(selectedSet));

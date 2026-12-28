@@ -13,7 +13,11 @@ import { saveGameToDB } from "../core/history.js";
 import { AppError } from "@/shared/utils/error.js";
 import { getPlayerById } from "@/modules/player/service.js";
 import { generateId } from "@/shared/utils/generateId.js";
-import { buildCalloutsDeck } from "@/shared/consts/calloutsDeck.js";
+import {
+  buildCalloutsDeck,
+  type CalloutsDeckEntry,
+  type CalloutsWordCategory,
+} from "@/shared/consts/calloutsDeck.js";
 import {
   clearCalloutsTurnTimer,
   startCalloutsTurnTimer,
@@ -97,12 +101,21 @@ function buildBalancedPlayerStates(
   return states;
 }
 
-function buildBoard(
+function extractStems(word: string): string[] {
+  return word
+    .toLowerCase()
+    .replace(/'s\b/g, "")
+    .split(/[^a-z0-9]+/)
+    .filter((token) => token.length >= 4);
+}
+
+export function buildCalloutsBoard(
   settings: CalloutsSettings,
   startingTeam: CalloutsTeam,
+  excludeWords?: Set<string>,
 ): CalloutsCard[] {
-  const deck = shuffle(buildCalloutsDeck(settings.categories));
-  if (deck.length < BOARD_SIZE) {
+  const allEntries = buildCalloutsDeck(settings.categories);
+  if (allEntries.length < BOARD_SIZE) {
     throw new AppError(
       "Not enough words in selected categories to fill a 5x5 board",
       "DECK_TOO_SMALL",
@@ -110,20 +123,151 @@ function buildBoard(
     );
   }
 
-  const secondTeam = oppositeTeam(startingTeam);
-  const colors: CalloutsCardColor[] = shuffle([
-    ...Array<CalloutsCardColor>(9).fill(startingTeam),
-    ...Array<CalloutsCardColor>(8).fill(secondTeam),
-    ...Array<CalloutsCardColor>(7).fill("NEUTRAL"),
-    "SPIKE",
-  ]);
+  const normalizedExclude = excludeWords
+    ? new Set(Array.from(excludeWords, (w) => w.trim().toLowerCase()))
+    : null;
 
-  return deck.slice(0, BOARD_SIZE).map((entry, index) => ({
-    index,
+  const byCategory = new Map<CalloutsWordCategory, CalloutsDeckEntry[]>();
+  for (const entry of allEntries) {
+    const bucket = byCategory.get(entry.category);
+    if (bucket) {
+      bucket.push(entry);
+    } else {
+      byCategory.set(entry.category, [entry]);
+    }
+  }
+
+  const orderedBuckets = new Map<CalloutsWordCategory, CalloutsDeckEntry[]>();
+  for (const [category, bucket] of byCategory) {
+    if (!normalizedExclude || normalizedExclude.size === 0) {
+      orderedBuckets.set(category, shuffle(bucket));
+      continue;
+    }
+    const fresh: CalloutsDeckEntry[] = [];
+    const seenBefore: CalloutsDeckEntry[] = [];
+    for (const entry of bucket) {
+      if (normalizedExclude.has(entry.word.trim().toLowerCase())) {
+        seenBefore.push(entry);
+      } else {
+        fresh.push(entry);
+      }
+    }
+    orderedBuckets.set(category, [...shuffle(fresh), ...shuffle(seenBefore)]);
+  }
+
+  const activeCategories = shuffle(Array.from(orderedBuckets.keys()));
+  const quotas = new Map<CalloutsWordCategory, number>();
+  const baseQuota = Math.floor(BOARD_SIZE / activeCategories.length);
+  let assigned = 0;
+
+  for (const category of activeCategories) {
+    const size = orderedBuckets.get(category)!.length;
+    const quota = Math.min(baseQuota, size);
+    quotas.set(category, quota);
+    assigned += quota;
+  }
+
+  while (assigned < BOARD_SIZE) {
+    let progressed = false;
+    for (const category of activeCategories) {
+      if (assigned >= BOARD_SIZE) break;
+      const current = quotas.get(category)!;
+      const size = orderedBuckets.get(category)!.length;
+      if (current < size) {
+        quotas.set(category, current + 1);
+        assigned++;
+        progressed = true;
+      }
+    }
+    if (!progressed) break;
+  }
+
+  const pickedByCategory = new Map<CalloutsWordCategory, CalloutsDeckEntry[]>();
+  const usedWords = new Set<string>();
+  const usedStems = new Set<string>();
+
+  const hasStemCollision = (word: string) => {
+    const stems = extractStems(word);
+    return stems.some((stem) => usedStems.has(stem));
+  };
+
+  const recordPick = (category: CalloutsWordCategory, entry: CalloutsDeckEntry) => {
+    const list = pickedByCategory.get(category);
+    if (list) {
+      list.push(entry);
+    } else {
+      pickedByCategory.set(category, [entry]);
+    }
+    usedWords.add(entry.word.trim().toLowerCase());
+    for (const stem of extractStems(entry.word)) {
+      usedStems.add(stem);
+    }
+  };
+
+  for (const category of activeCategories) {
+    const target = quotas.get(category)!;
+    const bucket = orderedBuckets.get(category)!;
+    let count = 0;
+
+    for (const entry of bucket) {
+      if (count >= target) break;
+      const key = entry.word.trim().toLowerCase();
+      if (usedWords.has(key) || hasStemCollision(entry.word)) continue;
+      recordPick(category, entry);
+      count++;
+    }
+
+    if (count < target) {
+      for (const entry of bucket) {
+        if (count >= target) break;
+        const key = entry.word.trim().toLowerCase();
+        if (usedWords.has(key)) continue;
+        recordPick(category, entry);
+        count++;
+      }
+    }
+  }
+
+  const groupedCards: CalloutsDeckEntry[] = [];
+  for (const category of activeCategories) {
+    const picked = pickedByCategory.get(category) ?? [];
+    groupedCards.push(...shuffle(picked));
+  }
+
+  const secondTeam = oppositeTeam(startingTeam);
+  const colors: CalloutsCardColor[] = [];
+  let startingLeft = 9;
+  let secondLeft = 8;
+  let neutralLeft = 7;
+
+  while (colors.length < BOARD_SIZE - 1) {
+    if (startingLeft > 0) {
+      colors.push(startingTeam);
+      startingLeft--;
+    }
+    if (secondLeft > 0) {
+      colors.push(secondTeam);
+      secondLeft--;
+    }
+    if (neutralLeft > 0) {
+      colors.push("NEUTRAL");
+      neutralLeft--;
+    }
+  }
+
+  const spikeSlot = Math.floor(Math.random() * BOARD_SIZE);
+  colors.splice(spikeSlot, 0, "SPIKE");
+
+  const coloredEntries = groupedCards.map((entry, idx) => ({
     word: entry.word,
     category: entry.category,
-    color: colors[index]!,
+    color: colors[idx]!,
     revealed: false,
+  }));
+
+  return shuffle(coloredEntries).map((card, index) => ({
+    index,
+    ...card,
   }));
 }
 
@@ -324,7 +468,7 @@ export async function startCalloutsGame(
 
     const startingTeam: CalloutsTeam =
       Math.random() < 0.5 ? "ATTACK" : "DEFENSE";
-    const cards = buildBoard(game.settings, startingTeam);
+    const cards = buildCalloutsBoard(game.settings, startingTeam);
 
     game.status = "PLAYING";
     game.startedAt = Date.now();

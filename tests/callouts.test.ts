@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { calloutsMapper } from "@/modules/game/callouts/mapper.js";
 import { withCalloutsLock } from "@/modules/game/callouts/lock.js";
+import { buildCalloutsBoard } from "@/modules/game/callouts/service.js";
+import { DEFAULT_CALLOUTS_CATEGORIES } from "@/shared/consts/calloutsDeck.js";
 import {
   CalloutsSettingsSchema,
   endTurnSchema,
@@ -152,5 +154,77 @@ describe("callouts Zod schemas", () => {
     expect(CalloutsSettingsSchema.safeParse({ categories: ["AGENTS"], turnTimeSec: -1 }).success).toBe(true);
     expect(CalloutsSettingsSchema.safeParse({ categories: ["AGENTS"], turnTimeSec: 10 }).success).toBe(false);
     expect(CalloutsSettingsSchema.safeParse({ categories: [], turnTimeSec: 30 }).success).toBe(false);
+  });
+});
+
+describe("buildCalloutsBoard selection algorithm", () => {
+  it("builds 25 unique cards with exact 9/8/7/1 color distribution", () => {
+    const cards = buildCalloutsBoard(
+      { categories: DEFAULT_CALLOUTS_CATEGORIES, turnTimeSec: -1 },
+      "ATTACK",
+    );
+
+    expect(cards).toHaveLength(25);
+    expect(new Set(cards.map((c) => c.word.toLowerCase())).size).toBe(25);
+    expect(cards.filter((c) => c.color === "ATTACK")).toHaveLength(9);
+    expect(cards.filter((c) => c.color === "DEFENSE")).toHaveLength(8);
+    expect(cards.filter((c) => c.color === "NEUTRAL")).toHaveLength(7);
+    expect(cards.filter((c) => c.color === "SPIKE")).toHaveLength(1);
+    expect(cards.every((c, idx) => c.index === idx)).toBe(true);
+  });
+
+  it("balances 5 cards per category across default 5 categories", () => {
+    const cards = buildCalloutsBoard(
+      { categories: DEFAULT_CALLOUTS_CATEGORIES, turnTimeSec: -1 },
+      "DEFENSE",
+    );
+
+    const counts = new Map<string, number>();
+    for (const card of cards) {
+      counts.set(card.category, (counts.get(card.category) ?? 0) + 1);
+    }
+
+    for (const category of DEFAULT_CALLOUTS_CATEGORIES) {
+      expect(counts.get(category)).toBe(5);
+    }
+  });
+
+  it("avoids stem collisions like Sheriff + Sheriff Round across boards", () => {
+    const extractStems = (word: string) =>
+      word
+        .toLowerCase()
+        .replace(/'s\b/g, "")
+        .split(/[^a-z0-9]+/)
+        .filter((token) => token.length >= 4);
+
+    for (let i = 0; i < 20; i++) {
+      const cards = buildCalloutsBoard(
+        { categories: ["AGENTS", "MAPS", "WEAPONS", "ABILITIES", "TERMS", "VCT"], turnTimeSec: -1 },
+        "ATTACK",
+      );
+      const seenStems = new Set<string>();
+      for (const card of cards) {
+        for (const stem of extractStems(card.word)) {
+          expect(seenStems.has(stem)).toBe(false);
+          seenStems.add(stem);
+        }
+      }
+    }
+  });
+
+  it("avoids repeating excluded words from previous board when fresh words exist", () => {
+    const first = buildCalloutsBoard(
+      { categories: DEFAULT_CALLOUTS_CATEGORIES, turnTimeSec: -1 },
+      "ATTACK",
+    );
+    const exclude = new Set(first.map((c) => c.word));
+    const second = buildCalloutsBoard(
+      { categories: DEFAULT_CALLOUTS_CATEGORIES, turnTimeSec: -1 },
+      "DEFENSE",
+      exclude,
+    );
+
+    const overlap = second.filter((c) => exclude.has(c.word));
+    expect(overlap).toHaveLength(0);
   });
 });

@@ -26,79 +26,89 @@ export type Question = {
   category: QuestionCategory;
   difficulty: QuestionDifficulty;
   description: string;
+  retired?: boolean;
 };
 
 export const QUESTIONS: Record<QuestionId, Question> = {
-  // =========================================================
-  // OFFENSE
-  // =========================================================
-
   "can-deal-ability-damage": {
-    label: "Can Deal Ability Damage",
+    label: "Deals Damage With Abilities",
     category: "offense",
     difficulty: "low",
     description:
-      "Can the Agent use a non-ultimate ability that directly damages an enemy?",
+      "Can a normal ability (not the ult) hurt enemies directly?",
   },
 
   "can-damage-multiple-enemies": {
-    label: "Can Damage Multiple Enemies",
+    label: "Can Hit Multiple Enemies",
     category: "offense",
     difficulty: "low",
     description:
-      "Can one of the Agent's abilities damage two or more enemies at the same time?",
+      "Can one ability hurt two or more enemies at the same time?",
   },
 
   "can-deal-damage-over-time": {
-    label: "Can Deal Damage Over Time",
+    label: "Deals Damage Over Time",
     category: "offense",
     difficulty: "medium",
     description:
-      "Can the Agent create an effect that continues damaging enemies after it is used?",
+      "Does an ability keep hurting enemies while they stand in it?",
   },
 
   "can-destroy-enemy-utility": {
-    label: "Can Destroy Enemy Utility",
+    label: "Can Break Enemy Traps",
     category: "offense",
     difficulty: "medium",
     description:
-      "Can one of the Agent's abilities destroy an enemy's placed ability or deployable?",
+      "Can an ability destroy an enemy trap, turret, or placed gadget?",
   },
 
   "can-damage-through-area": {
-    label: "Can Damage Through an Area",
+    label: "Damages With an Ability",
     category: "offense",
     difficulty: "medium",
     description:
-      "Can the Agent damage enemies with an ability rather than a normal weapon attack?",
+      "Can this agent hurt enemies with an ability instead of a gun?",
+    retired: true,
   },
 
   "ultimate-deals-damage": {
-    label: "Does the Ultimate Deal Damage",
+    label: "Ult Deals Damage",
     category: "offense",
     difficulty: "low",
     description:
-      "Does the Agent's ultimate have a direct damaging effect on enemies?",
+      "Does this agent's ultimate hurt enemies directly?",
   },
 
   "ultimate-can-kill": {
-    label: "Can the Ultimate Kill",
+    label: "Ult Can Get a Kill",
     category: "offense",
     difficulty: "high",
     description:
-      "Can the Agent's ultimate directly eliminate an enemy without requiring a normal weapon attack?",
+      "Can this agent's ultimate kill an enemy without shooting a normal gun?",
   },
 
-  // =========================================================
-  // DEFENSE
-  // =========================================================
+  "has-a-molly": {
+    label: "Has a Molly",
+    category: "offense",
+    difficulty: "medium",
+    description:
+      "Can this agent throw a damage zone on the ground like fire, acid, or nano swarm?",
+  },
+
+  "ultimate-is-a-weapon": {
+    label: "Ult Gives a Weapon",
+    category: "offense",
+    difficulty: "high",
+    description:
+      "Does this agent's ultimate pull out a special weapon you aim and shoot?",
+  },
 
   "can-create-a-wall": {
-    label: "Can Create a Wall",
+    label: "Can Make a Wall",
     category: "defense",
     difficulty: "low",
     description:
-      "Can the Agent create a physical barrier that blocks movement?",
+      "Can this agent build a solid wall that stops players from walking through?",
   },
 
   "can-block-bullets": {
@@ -106,95 +116,103 @@ export const QUESTIONS: Record<QuestionId, Question> = {
     category: "defense",
     difficulty: "medium",
     description:
-      "Can the Agent create something that prevents bullets from passing through?",
+      "Can this agent block enemy bullets with a wall or shield?",
   },
 
   "can-create-cover": {
-    label: "Can Create Cover",
+    label: "Can Make Cover",
     category: "defense",
     difficulty: "low",
     description:
-      "Can the Agent create temporary cover that helps players avoid being seen or attacked?",
+      "Can this agent make temporary cover to hide behind?",
   },
 
   "can-protect-an-ally": {
-    label: "Can Protect an Ally",
+    label: "Can Protect Teammates",
     category: "defense",
     difficulty: "medium",
     description:
-      "Can the Agent directly protect a teammate from enemy damage or danger?",
+      "Can this agent directly shield or save a teammate from danger?",
   },
 
   "can-deny-an-area": {
-    label: "Can Make an Area Unsafe",
+    label: "Can Block Off an Area",
     category: "defense",
     difficulty: "low",
     description:
-      "Can the Agent make an area dangerous for enemies to enter or remain in?",
+      "Can this agent make a spot unsafe for enemies to walk into?",
   },
 
   "can-hold-an-area": {
-    label: "Can Hold an Area",
+    label: "Good at Holding Site",
     category: "defense",
     difficulty: "medium",
     description:
-      "Can the Agent use an ability to defend an area and make it harder for enemies to take control of it?",
+      "Does this agent have gear that slows down or stops an enemy push?",
   },
 
-  // =========================================================
-  // INFORMATION
-  // =========================================================
+  "has-a-trap": {
+    label: "Has a Trap or Trip",
+    category: "defense",
+    difficulty: "low",
+    description:
+      "Can this agent place a trap or tripwire that catches enemies?",
+  },
 
   "can-reveal-enemies": {
-    label: "Can Reveal Enemy Locations",
+    label: "Can Reveal Enemies",
     category: "information",
     difficulty: "low",
     description:
-      "Can the Agent use an ability that reveals enemy positions to themselves or their team?",
+      "Can an ability show where enemies are on the screen or map?",
   },
 
   "can-get-information-safely": {
-    label: "Can Gather Information From Safety",
+    label: "Can Scout Safely",
     category: "information",
     difficulty: "medium",
     description:
-      "Can the Agent gather information about an area without fully entering it?",
+      "Can this agent check an area without peeking it themselves?",
   },
 
   "can-track-an-enemy": {
-    label: "Can Track an Enemy",
+    label: "Can Chase or Track",
     category: "information",
     difficulty: "high",
     description:
-      "Can one of the Agent's abilities continue following or tracking an enemy after detecting them?",
+      "Does an ability follow or lock onto an enemy after spotting them?",
   },
 
   "can-see-enemies-through-walls": {
-    label: "Can Detect Enemies Through Walls",
+    label: "Spots Through Walls",
     category: "information",
     difficulty: "medium",
     description:
-      "Can the Agent detect enemy positions when enemies are behind walls?",
+      "Can this agent detect enemies hiding behind walls?",
   },
 
   "can-detect-nearby-enemies": {
-    label: "Can Detect Nearby Enemies",
+    label: "Detects Nearby Enemies",
     category: "information",
     difficulty: "low",
     description:
-      "Can the Agent detect enemies within a specific area or range without necessarily revealing their exact positions?",
+      "Can an ability warn you when an enemy walks close to it?",
   },
 
-  // =========================================================
-  // MOBILITY
-  // =========================================================
+  "has-a-drone-or-bot": {
+    label: "Has a Drone or Bot",
+    category: "information",
+    difficulty: "medium",
+    description:
+      "Can this agent send out a drone, bot, or pet to scout?",
+  },
 
   "has-a-movement-ability": {
     label: "Has a Movement Ability",
     category: "mobility",
     difficulty: "low",
     description:
-      "Does the Agent have an ability that directly helps them move around the map?",
+      "Does this agent have an ability that helps them move around faster or farther?",
   },
 
   "can-move-faster": {
@@ -202,7 +220,7 @@ export const QUESTIONS: Record<QuestionId, Question> = {
     category: "mobility",
     difficulty: "low",
     description:
-      "Can the Agent temporarily increase their movement speed?",
+      "Can this agent boost their running speed for a short time?",
   },
 
   "can-dash": {
@@ -210,7 +228,7 @@ export const QUESTIONS: Record<QuestionId, Question> = {
     category: "mobility",
     difficulty: "high",
     description:
-      "Can the Agent quickly move a short distance using a dash-like ability?",
+      "Can this agent dash forward or sideways quickly?",
   },
 
   "can-teleport": {
@@ -218,119 +236,128 @@ export const QUESTIONS: Record<QuestionId, Question> = {
     category: "mobility",
     difficulty: "high",
     description:
-      "Can the Agent instantly move from one location to another using an ability?",
+      "Can this agent teleport from one spot to another instantly?",
   },
 
   "can-move-through-space": {
-    label: "Can Move in an Unusual Way",
+    label: "Moves in a Special Way",
     category: "mobility",
     difficulty: "medium",
     description:
-      "Can the Agent move in a way that is very different from normal walking, running, or jumping?",
+      "Can this agent fly, slide, zip, or move unlike normal walking?",
   },
 
   "has-vertical-movement": {
-    label: "Can Move High or Stay in the Air",
+    label: "Can Jump or Fly High",
     category: "mobility",
     difficulty: "medium",
     description:
-      "Can the Agent use an ability to gain significant vertical movement or stay airborne?",
+      "Can an ability lift this agent high into the air?",
   },
 
   "can-return-to-a-location": {
-    label: "Can Return to a Location",
+    label: "Can Return to a Spot",
     category: "mobility",
     difficulty: "high",
     description:
-      "Can the Agent mark or use a location and later return to it with an ability?",
+      "Can this agent mark a spot and snap back to it later?",
   },
 
-  // =========================================================
-  // CONTROL
-  // =========================================================
+  "has-signature-movement": {
+    label: "E Ability Moves Them",
+    category: "mobility",
+    difficulty: "high",
+    description:
+      "Does this agent's free signature (E) ability dash, jump, or teleport them?",
+  },
 
   "can-slow-enemies": {
     label: "Can Slow Enemies",
     category: "control",
     difficulty: "low",
     description:
-      "Can the Agent use an ability that reduces an enemy's movement speed?",
+      "Can an ability make enemies walk slower?",
   },
 
   "can-restrict-movement": {
-    label: "Can Restrict Enemy Movement",
+    label: "Can Stop Movement",
     category: "control",
     difficulty: "medium",
     description:
-      "Can the Agent use an ability that prevents or strongly limits an enemy from moving?",
+      "Can an ability trap, tether, or keep an enemy from moving freely?",
   },
 
   "can-push-or-pull-enemies": {
-    label: "Can Push or Pull Enemies",
+    label: "Can Push or Pull",
     category: "control",
     difficulty: "high",
     description:
-      "Can the Agent directly move an enemy by pushing, pulling, lifting, or displacing them?",
+      "Can an ability shove, pull, or knock enemies out of place?",
   },
 
   "can-concuss-enemies": {
-    label: "Can Concuss Enemies",
+    label: "Can Stun / Concuss",
     category: "control",
     difficulty: "medium",
     description:
-      "Can the Agent use an ability that applies the Concussed effect to an enemy?",
+      "Can an ability stun (concuss) enemies and make their screen shake?",
   },
 
   "can-suppress-enemies": {
-    label: "Can Disable Enemy Abilities",
+    label: "Can Disable Abilities",
     category: "control",
     difficulty: "high",
     description:
-      "Can the Agent temporarily stop enemies from using their abilities?",
+      "Can this agent suppress enemies so they cannot use abilities?",
   },
 
   "can-detain-enemies": {
-    label: "Can Detain an Enemy",
+    label: "Can Detain Enemies",
     category: "control",
     difficulty: "high",
     description:
-      "Can the Agent use an ability that detains an enemy and prevents them from acting normally?",
+      "Can this agent detain an enemy so they cannot shoot or run away?",
   },
 
   "can-deafen-enemies": {
-    label: "Can Affect Enemy Audio",
+    label: "Can Muffle Sound",
     category: "control",
     difficulty: "high",
     description:
-      "Can the Agent use an ability that makes it harder for enemies to hear?",
+      "Can an ability make it hard for enemies to hear footsteps or shots?",
   },
 
   "can-impair-enemy-actions": {
-    label: "Can Make Enemies Less Effective",
+    label: "Can Debuff Enemies",
     category: "control",
     difficulty: "medium",
     description:
-      "Can the Agent use an ability that makes enemies less effective at fighting or moving through an impairing effect?",
+      "Can this agent apply a negative effect that makes enemies weaker?",
+    retired: true,
   },
 
-  // =========================================================
-  // SUPPORT
-  // =========================================================
+  "has-a-rechargeable-smoke": {
+    label: "Smoke Recharges",
+    category: "control",
+    difficulty: "high",
+    description:
+      "Does this agent get another smoke after a cooldown in the same round?",
+  },
 
   "can-heal": {
-    label: "Can Restore Health",
+    label: "Can Heal",
     category: "support",
     difficulty: "medium",
     description:
-      "Can the Agent use an ability to restore a player's health?",
+      "Can this agent heal themselves or a teammate?",
   },
 
   "can-heal-an-ally": {
-    label: "Can Heal an Ally",
+    label: "Can Heal Teammates",
     category: "support",
     difficulty: "high",
     description:
-      "Can the Agent directly restore the health of a teammate?",
+      "Can this agent restore HP to a teammate?",
   },
 
   "can-heal-self": {
@@ -338,51 +365,63 @@ export const QUESTIONS: Record<QuestionId, Question> = {
     category: "support",
     difficulty: "high",
     description:
-      "Can the Agent use an ability to restore their own health?",
+      "Can this agent restore their own HP?",
   },
 
   "can-revive-an-ally": {
-    label: "Can Revive an Ally",
+    label: "Can Revive a Teammate",
     category: "support",
     difficulty: "high",
     description:
-      "Can the Agent bring an eliminated teammate back into the round?",
+      "Can this agent bring a dead teammate back into the round?",
   },
 
   "can-help-an-ally-directly": {
-    label: "Can Directly Help an Ally",
+    label: "Can Buff a Teammate",
     category: "support",
     difficulty: "low",
     description:
-      "Does the Agent have an ability that directly gives a teammate a beneficial effect?",
+      "Can an ability directly heal, boost, or shield a teammate?",
   },
 
-  // =========================================================
-  // UTILITY
-  // =========================================================
-
   "can-block-line-of-sight": {
-    label: "Can Block Line of Sight",
+    label: "Can Block Vision",
     category: "utility",
     difficulty: "low",
     description:
-      "Can the Agent create something that blocks enemies' vision through an area?",
+      "Can this agent drop a smoke or wall that blocks sight?",
+  },
+
+  "has-a-smoke": {
+    label: "Has a Smoke",
+    category: "utility",
+    difficulty: "low",
+    description:
+      "Can this agent place a smoke cloud to block sight?",
   },
 
   "can-impair-vision": {
-    label: "Can Impair Enemy Vision",
+    label: "Blinds or Nearsights",
     category: "utility",
     difficulty: "medium",
     description:
-      "Can the Agent use an ability that makes it harder for enemies to see clearly?",
+      "Can this agent make it hard for enemies to see clearly?",
+  },
+
+  "has-a-flash": {
+    label: "Has a Flash",
+    category: "utility",
+    difficulty: "medium",
+    description:
+      "Can this agent flash, blind, or nearsight enemies?",
   },
 
   "can-place-utility": {
-    label: "Can Place Utility",
+    label: "Places Utility on Ground",
     category: "utility",
     difficulty: "low",
     description:
-      "Can the Agent place an ability somewhere on the map instead of using it immediately?",
+      "Can this agent put a gadget or trap down on the map?",
   },
 
   "has-utility-that-stays": {
@@ -390,23 +429,23 @@ export const QUESTIONS: Record<QuestionId, Question> = {
     category: "utility",
     difficulty: "low",
     description:
-      "Can the Agent leave an ability active at a location after placing it?",
+      "Does an ability stay active on the map after placing it?",
   },
 
   "can-control-placed-utility": {
-    label: "Can Control Placed Utility",
+    label: "Can Control Placed Gear",
     category: "utility",
     difficulty: "medium",
     description:
-      "Can the Agent control, move, or interact with their own placed utility after deploying it?",
+      "Can this agent trigger, aim, or move gear they already placed?",
   },
 
   "can-recover-utility": {
-    label: "Can Recover Their Utility",
+    label: "Can Pick Up Their Gear",
     category: "utility",
     difficulty: "high",
     description:
-      "Can the Agent pick up, recall, or recover their own placed utility?",
+      "Can this agent pick up or recall their placed gear to use again?",
   },
 
   "can-reuse-an-ability": {
@@ -414,107 +453,112 @@ export const QUESTIONS: Record<QuestionId, Question> = {
     category: "utility",
     difficulty: "medium",
     description:
-      "Can an ability be used again during the same round after its initial use?",
+      "Can an ability come back on cooldown or be picked up in the same round?",
   },
 
   "uses-thrown-or-launched-abilities": {
-    label: "Uses Thrown or Launched Abilities",
+    label: "Throws or Launches Gear",
     category: "utility",
     difficulty: "low",
     description:
-      "Does the Agent have an ability that is thrown, launched, or sent toward a location?",
+      "Does this agent throw or shoot an ability across the map?",
   },
 
   "can-use-abilities-through-walls": {
-    label: "Can Use Abilities Through Walls",
+    label: "Works Through Walls",
     category: "utility",
     difficulty: "medium",
     description:
-      "Can the Agent affect an enemy or area with an ability without needing a direct line of sight?",
+      "Can an ability hit an area or enemy through a wall?",
   },
 
   "can-place-utility-at-range": {
-    label: "Can Place Utility From Far Away",
+    label: "Places Gear Far Away",
     category: "utility",
     difficulty: "medium",
     description:
-      "Can the Agent place or activate useful abilities at a location far away from themselves?",
+      "Can this agent place abilities far away from where they stand?",
   },
 
-  // =========================================================
-  // UNIQUE
-  // =========================================================
+  "has-post-plant-lineup": {
+    label: "Known for Lineups",
+    category: "utility",
+    difficulty: "high",
+    description:
+      "Is this agent popular for post-plant lineups to stop the defuse?",
+  },
 
   "has-a-companion": {
-    label: "Can Use a Companion",
+    label: "Has a Pet or Summon",
     category: "unique",
     difficulty: "high",
     description:
-      "Can the Agent use an ability that creates or controls a creature or companion?",
+      "Can this agent summon a pet, creature, or buddy?",
   },
 
   "can-create-a-copy": {
-    label: "Can Create a Decoy or Copy",
+    label: "Can Make a Clone",
     category: "unique",
     difficulty: "high",
     description:
-      "Can the Agent create a fake version, clone, or imitation of themselves to trick or distract enemies?",
+      "Can this agent spawn a fake clone to trick enemies?",
   },
 
   "can-become-invulnerable": {
-    label: "Can Become Invulnerable",
+    label: "Can Become Invincible",
     category: "unique",
     difficulty: "high",
     description:
-      "Can the Agent become immune to damage for a short period of time?",
+      "Can this agent avoid taking damage for a short moment?",
   },
 
   "can-act-after-death": {
-    label: "Can Use Abilities After Death",
+    label: "Useful After Dying",
     category: "unique",
     difficulty: "high",
     description:
-      "Can the Agent continue using or controlling an ability after being eliminated?",
+      "Can this agent still use or control an ability after dying?",
   },
 
   "can-return-after-death": {
-    label: "Can Return After Death",
+    label: "Can Come Back to Life",
     category: "unique",
     difficulty: "high",
     description:
-      "Can the Agent resurrect themselves and re-enter the round after being eliminated?",
+      "Can this agent revive themselves after dying?",
   },
 
   "can-affect-the-spike": {
-    label: "Can Directly Affect the Spike",
+    label: "Can Affect the Spike",
     category: "unique",
     difficulty: "high",
     description:
-      "Can one of the Agent's abilities directly interact with the Spike?",
+      "Can an ability plant, defuse, or grab the Spike?",
   },
 
   "has-different-ability-modes": {
-    label: "Has Different Ability Modes",
+    label: "Has Alt-Fire Abilities",
     category: "unique",
     difficulty: "high",
     description:
-      "Can one of the Agent's abilities be used in different modes or have clearly different effects?",
+      "Does an ability have two different modes or ways to fire it?",
   },
 
   "uses-map-targeting": {
-    label: "Can Target Using a Map",
+    label: "Uses an iPad / Map View",
     category: "unique",
     difficulty: "medium",
     description:
-      "Can the Agent choose where to use an ability through a map-style targeting view?",
+      "Does this agent open a top-down map to place an ability?",
   },
 
   "has-a-special-ultimate-effect": {
-    label: "Has a Unique Ultimate Effect",
+    label: "Has a Unique Ult",
     category: "unique",
     difficulty: "high",
     description:
-      "Does the Agent's ultimate do something distinctive beyond simply dealing damage or providing a typical combat benefit?",
+      "Does this agent's ultimate do something unusual beyond dealing damage?",
+    retired: true,
   },
 
   "is-radiant": {
@@ -522,23 +566,23 @@ export const QUESTIONS: Record<QuestionId, Question> = {
     category: "unique",
     difficulty: "high",
     description:
-      "Does the Agent have innate Radiant powers rather than relying purely on gear or technology?",
+      "Does this agent have natural superpowers instead of only tech?",
   },
 
   "was-original-launch-agent": {
-    label: "Original 2020 Launch Agent",
+    label: "2020 Launch Agent",
     category: "unique",
     difficulty: "high",
     description:
-      "Was the Agent playable when VALORANT launched in June 2020?",
+      "Was this agent in the game when VALORANT launched in 2020?",
   },
 
   "released-after-2022": {
-    label: "Released After 2022",
+    label: "Added After 2022",
     category: "unique",
     difficulty: "high",
     description:
-      "Was the Agent released in 2023 or later?",
+      "Was this agent released in 2023 or later?",
   },
 
   "from-asia-pacific": {
@@ -546,7 +590,7 @@ export const QUESTIONS: Record<QuestionId, Question> = {
     category: "unique",
     difficulty: "high",
     description:
-      "Does the Agent originate from the Asia-Pacific region?",
+      "Is this agent from Asia or the Pacific region?",
   },
 
   "from-europe": {
@@ -554,7 +598,7 @@ export const QUESTIONS: Record<QuestionId, Question> = {
     category: "unique",
     difficulty: "high",
     description:
-      "Does the Agent originate from Europe?",
+      "Is this agent from Europe?",
   },
 
   "from-americas": {
@@ -562,54 +606,78 @@ export const QUESTIONS: Record<QuestionId, Question> = {
     category: "unique",
     difficulty: "high",
     description:
-      "Does the Agent originate from North, Central, or South America?",
+      "Is this agent from North, Central, or South America?",
   },
 
-  "has-a-flash": {
-    label: "Has a Flash or Nearsight",
-    category: "utility",
+  "is-duelist": {
+    label: "Is a Duelist",
+    category: "unique",
+    difficulty: "low",
+    description:
+      "Is this agent in the Duelist role?",
+  },
+
+  "is-controller": {
+    label: "Is a Controller",
+    category: "unique",
+    difficulty: "low",
+    description:
+      "Is this agent in the Controller role?",
+  },
+
+  "is-initiator": {
+    label: "Is an Initiator",
+    category: "unique",
+    difficulty: "low",
+    description:
+      "Is this agent in the Initiator role?",
+  },
+
+  "is-sentinel": {
+    label: "Is a Sentinel",
+    category: "unique",
+    difficulty: "low",
+    description:
+      "Is this agent in the Sentinel role?",
+  },
+
+  "wears-mask-or-helmet": {
+    label: "Wears a Mask or Helmet",
+    category: "unique",
+    difficulty: "low",
+    description:
+      "Does this agent wear a mask, visor, or helmet?",
+  },
+
+  "wears-glasses": {
+    label: "Wears Glasses",
+    category: "unique",
     difficulty: "medium",
     description:
-      "Does the Agent have an ability that blinds or nearsights enemies?",
+      "Does this agent wear glasses or goggles?",
   },
 
-  "has-a-rechargeable-smoke": {
-    label: "Has a Rechargeable Smoke",
-    category: "control",
-    difficulty: "high",
+  "has-hat-or-hood": {
+    label: "Wears a Hat or Hood",
+    category: "unique",
+    difficulty: "low",
     description:
-      "Can the Agent's smoke recharge on a cooldown during the same round?",
+      "Does this agent wear a hat, beanie, beret, or hood?",
   },
 
-  "has-a-molly": {
-    label: "Has a Molly or Ground Hazard",
-    category: "offense",
+  "has-facial-hair": {
+    label: "Has Facial Hair",
+    category: "unique",
     difficulty: "medium",
     description:
-      "Does the Agent have a ground-based damage zone like a molly, acid pool, or nano swarm?",
+      "Does this agent have a beard or mustache?",
   },
 
-  "has-signature-movement": {
-    label: "Signature Moves the Agent",
-    category: "mobility",
-    difficulty: "high",
+  "is-not-human": {
+    label: "Is Not Human",
+    category: "unique",
+    difficulty: "medium",
     description:
-      "Does the Agent's signature (E) ability dash, teleport, jump, or reposition them?",
-  },
-
-  "ultimate-is-a-weapon": {
-    label: "Ultimate Equips a Weapon",
-    category: "offense",
-    difficulty: "high",
-    description:
-      "Does the Agent's ultimate equip a special weapon to fire manually?",
-  },
-
-  "has-post-plant-lineup": {
-    label: "Known for Post-Plant Lineups",
-    category: "utility",
-    difficulty: "high",
-    description:
-      "Is the Agent commonly played for projectile lineups to delay defusing the Spike?",
+      "Is this agent a robot, shadow, or non-human?",
   },
 };
