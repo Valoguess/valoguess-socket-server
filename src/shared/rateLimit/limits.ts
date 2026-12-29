@@ -1,6 +1,11 @@
 import { ClientEvents } from "@/shared/consts/events.js";
 import type { TokenBucketConfig } from "./tokenBucket.js";
 
+export const DEFAULT_SOCKET_RATE_LIMIT: TokenBucketConfig = {
+  maxTokens: 10,
+  refillRate: 2,
+};
+
 export const RATE_LIMITS: Partial<Record<string, TokenBucketConfig>> = {
   [ClientEvents.QUESTION_ASK]: {
     maxTokens: 3,
@@ -110,5 +115,50 @@ export const RATE_LIMITS: Partial<Record<string, TokenBucketConfig>> = {
   [ClientEvents.CALLOUTS_END_TURN]: {
     maxTokens: 3,
     refillRate: 1,
+  },
+
+  [ClientEvents.THIRD_WHEEL_PICK_AGENT]: {
+    maxTokens: 4,
+    refillRate: 1,
+  },
+
+  [ClientEvents.THIRD_WHEEL_ADD_CLUE]: {
+    maxTokens: 5,
+    refillRate: 1,
+  },
+
+  [ClientEvents.THIRD_WHEEL_GUESS]: {
+    maxTokens: 4,
+    refillRate: 1,
+  },
+
+  [ClientEvents.THIRD_WHEEL_PASS]: {
+    maxTokens: 4,
+    refillRate: 1,
+  },
+
+  [ClientEvents.THIRD_WHEEL_NEXT_ROUND]: {
+    maxTokens: 4,
+    refillRate: 1,
+  },
+
+  [ClientEvents.PARTY_INVITE_DECLINE]: {
+    maxTokens: 6,
+    refillRate: 0.5,
+  },
+
+  [ClientEvents.PARTY_LEAVE]: {
+    maxTokens: 5,
+    refillRate: 0.5,
+  },
+
+  [ClientEvents.PARTY_KICK]: {
+    maxTokens: 5,
+    refillRate: 0.5,
+  },
+
+  [ClientEvents.GAME_LEAVE]: {
+    maxTokens: 5,
+    refillRate: 0.5,
   },
 };

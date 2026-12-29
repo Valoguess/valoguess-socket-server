@@ -13,6 +13,8 @@ import { generateId } from "@/shared/utils/generateId.js";
 import type { GameMode } from "@/modules/game/core/types.js";
 
 const PARTY_PREFIX = "party:";
+const PARTY_INVITE_PREFIX = "party:invite:";
+const PARTY_INVITE_TTL = 60 * 5;
 const PARTY_TTL = 60 * 30 // 30 mins
 const MAX_PARTY_SIZE = 10;
 
@@ -23,6 +25,22 @@ const MODE_MAX_PLAYERS: Partial<Record<GameMode, number>> = {
 };
 
 const partyKey = (partyId: string) => `${PARTY_PREFIX}${partyId}`;
+const partyInviteKey = (
+  partyId: string,
+  inviterId: string,
+  invitedPlayerId: string,
+) => `${PARTY_INVITE_PREFIX}${partyId}:${inviterId}:${invitedPlayerId}`;
+
+export async function consumePendingPartyInvite(
+  partyId: string,
+  inviterId: string,
+  invitedPlayerId: string,
+): Promise<boolean> {
+  const deleted = await redis.del(
+    partyInviteKey(partyId, inviterId, invitedPlayerId),
+  );
+  return deleted === 1;
+}
 
 const partyLocks = new Map<string, Promise<unknown>>();
 
@@ -233,6 +251,12 @@ export async function invitePlayerToParty(
       "INVITED_PLAYER_ALREADY_IN_PARTY",
     );
   }
+
+  await redis.setex(
+    partyInviteKey(partyId, inviterId, invitedPlayerId),
+    PARTY_INVITE_TTL,
+    "1",
+  );
 
   return invitedPlayerState.socketId;
 }

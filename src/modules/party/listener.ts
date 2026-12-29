@@ -13,6 +13,7 @@ import {
 
 import {
   acceptPartyInvite,
+  consumePendingPartyInvite,
   createParty,
   getPartyById,
   invitePlayerToParty,
@@ -141,6 +142,15 @@ export function partyListener(io: Server, socket: Socket) {
     ClientEvents.PARTY_INVITE_DECLINE,
     asyncHandler(socket, async (payload) => {
       const { partyId, inviterId } = partyInviteDeclineInput.parse(payload);
+
+      const isValidInvite = await consumePendingPartyInvite(
+        partyId,
+        inviterId,
+        socket.data.id,
+      );
+      if (!isValidInvite) {
+        return;
+      }
 
       const inviter = await getPlayerById(inviterId);
       if (!inviter?.socketId) {

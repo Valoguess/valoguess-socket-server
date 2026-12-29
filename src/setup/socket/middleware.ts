@@ -3,11 +3,14 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 
 import ENV from "@/env.js";
 import { AppError } from "@/shared/utils/error.js";
-import { RATE_LIMITS } from "@/shared/rateLimit/limits.js";
+import {
+  DEFAULT_SOCKET_RATE_LIMIT,
+  RATE_LIMITS,
+} from "@/shared/rateLimit/limits.js";
 import { attempt } from "@/shared/rateLimit/tokenBucket.js";
 import { getPlayerById, savePlayer } from "@/modules/player/service.js";
 import { getPartyById, saveParty } from "@/modules/party/service.js";
-import { ServerEvents } from "@/shared/consts/events.js";
+import { ClientEvents, ServerEvents } from "@/shared/consts/events.js";
 import { logger } from "@/shared/logger.js";
 
 const JWKS = createRemoteJWKSet(
@@ -129,9 +132,11 @@ export function initRateLimiter(socket: Socket) {
   socket.use(async ([event], next) => {
     void (async () => {
       try {
-        const config = RATE_LIMITS[event as keyof typeof RATE_LIMITS];
+        if (event === ClientEvents.TIME_SYNC) return next();
 
-        if (!config) return next();
+        const config =
+          RATE_LIMITS[event as keyof typeof RATE_LIMITS] ??
+          DEFAULT_SOCKET_RATE_LIMIT;
 
         const result = await attempt(
           `ratelimit:socket:${socket.data.id}:${event}`,
