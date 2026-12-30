@@ -161,7 +161,13 @@ export async function startThirdWheelGame(
       );
     }
 
-    const thirdWheelOrder = shuffle(game.players.map((p) => p.id));
+    const playerIds = game.players.map((p) => p.id);
+    const chosenId =
+      game.settings.startingThirdWheelId &&
+      playerIds.includes(game.settings.startingThirdWheelId)
+        ? game.settings.startingThirdWheelId
+        : null;
+    const thirdWheelOrder = chosenId ? [chosenId] : shuffle(playerIds);
     const thirdWheelId = thirdWheelOrder[0]!;
     const scores: Record<string, number> = {};
     for (const player of game.players) {

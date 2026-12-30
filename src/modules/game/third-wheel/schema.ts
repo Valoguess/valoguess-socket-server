@@ -40,6 +40,12 @@ export const ThirdWheelSettingsSchema = z.object({
       message: "turnTimeSec must be -1 (off) or between 15 and 180 seconds",
     })
     .default(DefaultThirdWheelSettings.turnTimeSec),
+  startingThirdWheelId: z
+    .string()
+    .trim()
+    .min(1)
+    .nullable()
+    .default(DefaultThirdWheelSettings.startingThirdWheelId),
 }).refine(
   (settings) => !(settings.clueSource === "CUSTOM_ONLY" && settings.maxCustomClues === 0),
   {

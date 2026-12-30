@@ -512,4 +512,37 @@ describe("thirdWheel full 3-round SPLIT match simulation", () => {
     expect(finished.state!.result?.winnerIds.length).toBeGreaterThanOrEqual(1);
     expect(mockSavedGames).toHaveLength(1);
   });
+
+  it("locks chosen startingThirdWheelId for all rounds and rotates randomly otherwise", async () => {
+    const picked = await setupStartedGame({
+      rounds: 3,
+      startingThirdWheelId: "p3",
+    });
+    expect(picked.started.state!.thirdWheelId).toBe("p3");
+    expect(picked.started.state!.thirdWheelOrder).toEqual(["p3"]);
+
+    await pickThirdWheelAgent("p3", picked.started.state!.boardAgentIds[0]!);
+    await passThirdWheelRound("p1");
+    await passThirdWheelRound("p2");
+    const r2 = await advanceThirdWheelRound(picked.gameId, "p1");
+    expect(r2.state!.thirdWheelId).toBe("p3");
+
+    const fallback = await setupStartedGame({
+      rounds: 3,
+      startingThirdWheelId: "ghost-player",
+    });
+    expect(["p1", "p2", "p3"]).toContain(fallback.started.state!.thirdWheelId);
+    expect(new Set(fallback.started.state!.thirdWheelOrder)).toEqual(
+      new Set(["p1", "p2", "p3"]),
+    );
+
+    const randomDefault = await setupStartedGame({
+      rounds: 3,
+      startingThirdWheelId: null,
+    });
+    expect(["p1", "p2", "p3"]).toContain(randomDefault.started.state!.thirdWheelId);
+    expect(new Set(randomDefault.started.state!.thirdWheelOrder)).toEqual(
+      new Set(["p1", "p2", "p3"]),
+    );
+  });
 });
