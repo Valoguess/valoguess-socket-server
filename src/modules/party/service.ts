@@ -64,10 +64,6 @@ export async function withPartyLock<T>(partyId: string, fn: () => Promise<T>): P
   }
 }
 
-export async function partyExists(partyId: string) {
-  return (await redis.exists(partyKey(partyId))) === 1;
-}
-
 export async function touchParty(partyId: string): Promise<boolean> {
   return (await redis.expire(partyKey(partyId), PARTY_TTL)) === 1;
 }
@@ -90,7 +86,13 @@ export async function deleteParty(partyId: string) {
 }
 
 export async function createParty(leader: PartyMember, selectedMode?: GameMode) {
-  const partyId = generateId(6);
+  let partyId = generateId(6);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const exists = (await redis.exists(partyKey(partyId))) === 1;
+    if (!exists) break;
+    partyId = generateId(6);
+  }
+
   const party: Party = {
     id: partyId,
     leaderId: leader.id,
@@ -405,12 +407,16 @@ export async function kickPlayerFromParty(
       );
     }
 
+    const isMember = party.members.some(
+      (member) => member.id === kickedPlayerId,
+    );
     const kickedPlayer = await getPlayerById(kickedPlayerId);
-    if (!kickedPlayer) {
+
+    if (!isMember && !kickedPlayer) {
       throw new AppError("Kicked player not found", "PLAYER_NOT_FOUND", 404);
     }
 
-    if (kickedPlayer.partyId !== party.id) {
+    if (!isMember && kickedPlayer?.partyId !== party.id) {
       throw new AppError(
         "Kicked player is not in the party",
         "PLAYER_NOT_IN_PARTY",
@@ -423,14 +429,15 @@ export async function kickPlayerFromParty(
     );
     party.seriesScore = {};
 
-    kickedPlayer.partyId = null;
+    const updatedParty = await saveParty(party);
+    let kickedPlayerSocketId: string | null = null;
+    if (kickedPlayer && kickedPlayer.partyId === party.id) {
+      kickedPlayer.partyId = null;
+      const updatedPlayer = await savePlayer(kickedPlayer);
+      kickedPlayerSocketId = updatedPlayer.socketId ?? null;
+    }
 
-    const [updatedParty, updatedPlayer] = await Promise.all([
-      saveParty(party),
-      savePlayer(kickedPlayer),
-    ]);
-
-    return { updatedParty, kickedPlayerSocketId: updatedPlayer.socketId };
+    return { updatedParty, kickedPlayerSocketId };
   });
 }
 

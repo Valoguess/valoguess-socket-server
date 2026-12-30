@@ -62,6 +62,15 @@ function buildBalancedPlayerStates(
     const defense = players.filter((p) => rotateFrom[p.id]?.team === "DEFENSE");
 
     if (attack.length >= 2 && defense.length >= 2) {
+      const newcomers = players.filter((p) => !rotateFrom[p.id]);
+      for (const newcomer of newcomers) {
+        if (attack.length <= defense.length) {
+          attack.push(newcomer);
+        } else {
+          defense.push(newcomer);
+        }
+      }
+
       const states: Record<string, CalloutsPlayerState> = {};
 
       const assignRotatedTeam = (teamPlayers: GamePlayer[], team: CalloutsTeam) => {

@@ -1,4 +1,7 @@
 import * as z from "zod";
+import { AGENTS } from "@/shared/consts/agents.js";
+
+const VALID_AGENT_IDS = new Set(AGENTS.map((agent) => agent.id));
 
 export const GuessAgentSettingsSchema = z
   .object({
@@ -29,7 +32,7 @@ export const GuessAgentSettingsSchema = z
   .superRefine((val, ctx) => {
     if (val.questionMode === "PRESET" && val.questionCount < 1) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["questionCount"],
         message: "questionCount must be >= 1 in PRESET mode",
       });
@@ -45,6 +48,10 @@ export const answerQuestionSchema = z.object({
 });
 
 export const makeGuessSchema = z.object({
-  guess: z.string().min(1),
+  guess: z
+    .string()
+    .min(1)
+    .refine((value) => VALID_AGENT_IDS.has(value), {
+      message: "Invalid agent",
+    }),
 });
-

@@ -1,4 +1,3 @@
-import "dotenv/config";
 import { Server } from "node:http";
 import { Socket, Server as SocketServer } from "socket.io";
 
@@ -11,7 +10,7 @@ import type {
 } from "./types.js";
 
 import ENV from "@/env.js";
-import { ClientEvents } from "@/shared/consts/events.js";
+import { ClientEvents, ServerEvents } from "@/shared/consts/events.js";
 import { asyncHandler } from "@/shared/utils/asyncHandler.js";
 
 import {
@@ -24,7 +23,6 @@ import { initTurnTimers } from "@/modules/game/guess-agent/timer.js";
 import { initCalloutsTimers } from "@/modules/game/callouts/timer.js";
 import { initThirdWheelTimers } from "@/modules/game/third-wheel/timer.js";
 import { logger } from "@/shared/logger.js";
-
 
 export function createSocketServer(server: Server) {
   const io = new SocketServer<
@@ -45,7 +43,7 @@ export function createSocketServer(server: Server) {
   initCalloutsTimers(io);
   initThirdWheelTimers(io);
 
-  io.use((socket, next) => {
+  io.use((_socket, next) => {
     if (io.engine.clientsCount >= ENV.MAX_CONNECTIONS) {
       logger.warn(
         {
@@ -68,16 +66,40 @@ export function createSocketServer(server: Server) {
   io.use(setSocketData);
 
   io.on("connection", (socket: Socket) => {
+    socket.on("error", (err) => {
+      if (err instanceof AppError) {
+        socket.emit(ServerEvents.ERROR, {
+          message: err.message,
+          errorCode: err.errorCode,
+        });
+        return;
+      }
+      logger.error(
+        { err, userId: socket.data?.id },
+        "Unhandled socket middleware error",
+      );
+      socket.emit(ServerEvents.ERROR, {
+        message: "Internal server error",
+      });
+    });
+
     const ready = handleConnection(io, socket);
 
-    socket.on(ClientEvents.TIME_SYNC, (clientSentAt: number, ack?: (data: { clientSentAt: number; serverTime: number }) => void) => {
-      if (typeof ack === "function") {
-        ack({
-          clientSentAt: typeof clientSentAt === "number" ? clientSentAt : Date.now(),
-          serverTime: Date.now(),
-        });
-      }
-    });
+    socket.on(
+      ClientEvents.TIME_SYNC,
+      (
+        clientSentAt: number,
+        ack?: (data: { clientSentAt: number; serverTime: number }) => void,
+      ) => {
+        if (typeof ack === "function") {
+          ack({
+            clientSentAt:
+              typeof clientSentAt === "number" ? clientSentAt : Date.now(),
+            serverTime: Date.now(),
+          });
+        }
+      },
+    );
 
     socket.use(([event], next) => {
       if (event === ClientEvents.TIME_SYNC) {
@@ -86,7 +108,8 @@ export function createSocketServer(server: Server) {
       }
       ready.then(
         () => next(),
-        (err) => next(err instanceof Error ? err : new Error("Connection init failed")),
+        (err) =>
+          next(err instanceof Error ? err : new Error("Connection init failed")),
       );
     });
 
@@ -100,7 +123,12 @@ export function createSocketServer(server: Server) {
 
     socket.on("disconnecting", async () => {
       await ready.catch(() => {});
-      await handleDisconnect(io, socket);
+      await handleDisconnect(io, socket).catch((err) => {
+        logger.error(
+          { err, userId: socket.data?.id },
+          "Disconnect handler failed",
+        );
+      });
     });
   });
 

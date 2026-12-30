@@ -213,125 +213,132 @@ export async function createGuessAgentGame(
 }
 
 export async function startGuessAgentGame(gameId: string, playerId: string) {
-  const game = await getGameById(gameId);
+  return await withGuessAgentLock(gameId, async () => {
+    const game = await getGameById(gameId);
 
-  if (!game) {
-    throw new AppError("Game not found", "GAME_NOT_FOUND", 404);
-  }
+    if (!game) {
+      throw new AppError("Game not found", "GAME_NOT_FOUND", 404);
+    }
 
-  if (game.status !== "WAITING") {
-    throw new AppError("Game cannot be started", "GAME_ALREADY_STARTED");
-  }
+    if (game.status !== "WAITING") {
+      throw new AppError("Game cannot be started", "GAME_ALREADY_STARTED");
+    }
 
-  if (game.hostId !== playerId) {
-    throw new AppError(
-      "Only the host can start the game",
-      "NOT_GAME_HOST",
-      403,
-    );
-  }
+    if (game.hostId !== playerId) {
+      throw new AppError(
+        "Only the host can start the game",
+        "NOT_GAME_HOST",
+        403,
+      );
+    }
 
-  game.status = "STARTING";
-  game.startingAt = Date.now();
-  game.startingEndsAt = game.startingAt + 5000; // 5 sec
+    game.status = "STARTING";
+    game.startingAt = Date.now();
+    game.startingEndsAt = game.startingAt + 5000;
 
-  game.state = {
-    history: [],
-    playerStates: {},
-  };
-
-  if (game.mode !== "GUESS_AGENT") {
-    throw new AppError(
-      "Game is not in Guess Agent mode",
-      "GAME_NOT_GUESS_AGENT_MODE",
-      400,
-    );
-  }
-
-  const availableAgents = [...AGENTS];
-  for (const player of game.players) {
-    const randomIndex = Math.floor(Math.random() * availableAgents.length);
-    const secretAgent = availableAgents[randomIndex]!.id;
-    availableAgents.splice(randomIndex, 1);
-
-    game.state.playerStates[player.id] = {
-      secretAgent,
-      guess: null,
-      nosRemaining: game.settings.maxNos,
-      guessesRemaining: game.settings.maxGuesses,
-      nosUsed: 0,
-      guessesUsed: 0,
+    game.state = {
+      history: [],
+      playerStates: {},
     };
-  }
 
-  return await saveGame(game);
+    if (game.mode !== "GUESS_AGENT") {
+      throw new AppError(
+        "Game is not in Guess Agent mode",
+        "GAME_NOT_GUESS_AGENT_MODE",
+        400,
+      );
+    }
+
+    const availableAgents = [...AGENTS];
+    for (const player of game.players) {
+      const randomIndex = Math.floor(Math.random() * availableAgents.length);
+      const secretAgent = availableAgents[randomIndex]!.id;
+      availableAgents.splice(randomIndex, 1);
+
+      game.state.playerStates[player.id] = {
+        secretAgent,
+        guess: null,
+        nosRemaining: game.settings.maxNos,
+        guessesRemaining: game.settings.maxGuesses,
+        nosUsed: 0,
+        guessesUsed: 0,
+      };
+    }
+
+    return await saveGame(game);
+  });
 }
 
 export async function beginGuessAgentGame(
   gameIdentifier: string | Game,
   playerId: string,
 ) {
-  const game =
-    typeof gameIdentifier === "string"
-      ? await getGameById(gameIdentifier)
-      : gameIdentifier;
+  const gameId =
+    typeof gameIdentifier === "string" ? gameIdentifier : gameIdentifier.id;
 
-  if (!game) {
-    return null;
-  }
+  return await withGuessAgentLock(gameId, async () => {
+    const game =
+      typeof gameIdentifier === "string"
+        ? await getGameById(gameIdentifier)
+        : await getGameById(gameIdentifier.id);
 
-  if (game.status !== "STARTING") {
-    return null;
-  }
+    if (!game) {
+      return null;
+    }
 
-  if (game.hostId !== playerId) {
-    throw new AppError(
-      "Only the host can start the game",
-      "NOT_GAME_HOST",
-      403,
-    );
-  }
+    if (game.status !== "STARTING") {
+      return null;
+    }
 
-  game.status = "PLAYING";
-  game.startedAt = Date.now();
+    if (game.hostId !== playerId) {
+      throw new AppError(
+        "Only the host can start the game",
+        "NOT_GAME_HOST",
+        403,
+      );
+    }
 
-  if (!game.state) {
-    throw new AppError("Game state is missing", "GAME_STATE_MISSING", 500);
-  }
+    game.status = "PLAYING";
+    game.startedAt = Date.now();
 
-  if (game.mode !== "GUESS_AGENT") {
-    throw new AppError(
-      "Game is not in Guess Agent mode",
-      "GAME_NOT_GUESS_AGENT_MODE",
-      400,
-    );
-  }
+    if (!game.state) {
+      throw new AppError("Game state is missing", "GAME_STATE_MISSING", 500);
+    }
 
-  if (game.settings.questionMode === "PRESET") {
-    const questionPool = selectQuestionIds(
-      game.settings.questionCount,
-      game.settings.difficulty ?? "BALANCED",
-    );
-    const currentTurn =
-      game.players[Math.floor(Math.random() * game.players.length)]!.id;
+    if (game.mode !== "GUESS_AGENT") {
+      throw new AppError(
+        "Game is not in Guess Agent mode",
+        "GAME_NOT_GUESS_AGENT_MODE",
+        400,
+      );
+    }
 
-    game.state = {
-      ...game.state,
-      currentTurn,
-      turnNumber: 1,
-      questionPool,
-    };
-  }
+    if (game.settings.questionMode === "PRESET") {
+      const questionPool = selectQuestionIds(
+        game.settings.questionCount,
+        game.settings.difficulty ?? "BALANCED",
+      );
+      const currentTurn =
+        game.players[Math.floor(Math.random() * game.players.length)]!.id;
 
-  if (
-    game.settings.questionMode === "PRESET" &&
-    game.settings.timePerRound !== -1
-  ) {
-    startTurnTimer(game.id, game.settings.timePerRound * 1000);
-    game.state.turnEndTime = Date.now() + game.settings.timePerRound * 1000;
-  }
+      game.state = {
+        ...game.state,
+        currentTurn,
+        turnNumber: 1,
+        questionPool,
+      };
+    }
 
-  return await saveGame(game);
+    if (
+      game.settings.questionMode === "PRESET" &&
+      game.settings.timePerRound !== -1
+    ) {
+      startTurnTimer(game.id, game.settings.timePerRound * 1000);
+      game.state.turnEndTime = Date.now() + game.settings.timePerRound * 1000;
+    }
+
+    return await saveGame(game);
+  });
 }
 
 export async function consumeNo(playerId: string) {

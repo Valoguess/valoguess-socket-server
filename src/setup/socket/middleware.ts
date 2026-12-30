@@ -9,8 +9,13 @@ import {
 } from "@/shared/rateLimit/limits.js";
 import { attempt } from "@/shared/rateLimit/tokenBucket.js";
 import { getPlayerById, savePlayer } from "@/modules/player/service.js";
-import { getPartyById, saveParty } from "@/modules/party/service.js";
+import {
+  getPartyById,
+  saveParty,
+  withPartyLock,
+} from "@/modules/party/service.js";
 import { ClientEvents, ServerEvents } from "@/shared/consts/events.js";
+import { sanitizeDisplayName } from "@/shared/utils/sanitizeDisplayName.js";
 import { logger } from "@/shared/logger.js";
 
 const JWKS = createRemoteJWKSet(
@@ -31,6 +36,12 @@ function sanitizeNonEmptyClaim(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function sanitizeNameClaim(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const cleaned = sanitizeDisplayName(value).slice(0, 24);
+  return cleaned.length > 0 ? cleaned : undefined;
 }
 
 function sanitizeShortString(value: unknown, maxLen: number): string | undefined {
@@ -62,7 +73,7 @@ export async function setSocketData(socket: Socket, next: (err?: any) => void) {
 
     const payload = await validateToken(token);
     const id = sanitizeNonEmptyClaim(payload.id);
-    const name = sanitizeNonEmptyClaim(payload.name);
+    const name = sanitizeNameClaim(payload.name);
     if (!id || !name) {
       return next(new AppError("Authentication error", "AUTH_ERROR", 401));
     }
@@ -95,7 +106,7 @@ export const refreshAuth = (io: Server, socket: Socket) => async (token: string)
 
   const payload = await validateToken(token);
   const id = sanitizeNonEmptyClaim(payload.id);
-  const nextName = sanitizeNonEmptyClaim(payload.name);
+  const nextName = sanitizeNameClaim(payload.name);
   if (!id || !nextName) {
     throw new AppError("Authentication error", "AUTH_ERROR", 401);
   }
@@ -133,54 +144,57 @@ export const refreshAuth = (io: Server, socket: Socket) => async (token: string)
     await savePlayer(player);
 
     if (player.partyId) {
-      const party = await getPartyById(player.partyId);
-      const member = party?.members.find((m) => m.id === player.id);
-      if (party && member) {
-        member.name = nextName;
-        if (nextBanner !== undefined) member.banner = nextBanner;
-        else delete member.banner;
-        if (nextTagline !== undefined) member.tagline = nextTagline;
-        else delete member.tagline;
-        if (nextImage !== undefined) member.image = nextImage;
-        else delete member.image;
-        await saveParty(party);
-        io.to(party.id).emit(ServerEvents.PARTY_SYNC, party);
-      }
+      const partyId = player.partyId;
+      await withPartyLock(partyId, async () => {
+        const party = await getPartyById(partyId);
+        const member = party?.members.find((m) => m.id === player.id);
+        if (party && member) {
+          member.name = nextName;
+          if (nextBanner !== undefined) member.banner = nextBanner;
+          else delete member.banner;
+          if (nextTagline !== undefined) member.tagline = nextTagline;
+          else delete member.tagline;
+          if (nextImage !== undefined) member.image = nextImage;
+          else delete member.image;
+          await saveParty(party);
+          io.to(party.id).emit(ServerEvents.PARTY_SYNC, party);
+        }
+      });
     }
   }
 };
 
 export function initRateLimiter(socket: Socket) {
-  socket.use(async ([event], next) => {
-    void (async () => {
-      try {
-        if (!VALID_CLIENT_EVENTS.has(event)) {
-          return next(new AppError("Unknown event", "UNKNOWN_EVENT", 400));
-        }
+  socket.use(([event], next) => {
+    if (!VALID_CLIENT_EVENTS.has(event)) {
+      next(new AppError("Unknown event", "UNKNOWN_EVENT", 400));
+      return;
+    }
 
-        if (event === ClientEvents.TIME_SYNC) return next();
+    if (event === ClientEvents.TIME_SYNC) {
+      next();
+      return;
+    }
 
-        const config =
-          RATE_LIMITS[event as keyof typeof RATE_LIMITS] ??
-          DEFAULT_SOCKET_RATE_LIMIT;
+    const config =
+      RATE_LIMITS[event as keyof typeof RATE_LIMITS] ??
+      DEFAULT_SOCKET_RATE_LIMIT;
 
-        const result = await attempt(
-          `ratelimit:socket:${socket.data.id}:${event}`,
-          config,
-        );
-
+    attempt(`ratelimit:socket:${socket.data.id}:${event}`, config).then(
+      (result) => {
         if (!result.allowed) {
           logger.warn(
             { userId: socket.data.id, event },
             "Socket event rate limited",
           );
-          return next(new AppError("Too many requests", "RATE_LIMITED", 429));
+          next(new AppError("Too many requests", "RATE_LIMITED", 429));
+          return;
         }
-
         next();
-      } catch (error) {
+      },
+      (error) => {
         next(error instanceof Error ? error : new Error("Rate limiter failed"));
-      }
-    })();
+      },
+    );
   });
 }

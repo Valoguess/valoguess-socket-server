@@ -2,7 +2,11 @@ import type { Server, Socket } from "socket.io";
 import { getPlayerById, handleHeartbeat, updatePlayerName } from "./service.js";
 import { updatePlayerNameInput } from "./schema.js";
 import { getGameById } from "@/modules/game/core/service.js";
-import { getPartyById, saveParty } from "@/modules/party/service.js";
+import {
+  getPartyById,
+  saveParty,
+  withPartyLock,
+} from "@/modules/party/service.js";
 
 import { AppError } from "@/shared/utils/error.js";
 import { asyncHandler } from "@/shared/utils/asyncHandler.js";
@@ -43,15 +47,18 @@ export function playerListener(io: Server, socket: Socket) {
       socket.data.name = name;
 
       if (currPlayer.partyId) {
-        const party = await getPartyById(currPlayer.partyId);
-        if (party) {
-          const member = party.members.find((m) => m.id === currPlayer.id);
-          if (member) {
-            member.name = name;
-            await saveParty(party);
-            io.to(party.id).emit(ServerEvents.PARTY_SYNC, party);
+        const partyId = currPlayer.partyId;
+        await withPartyLock(partyId, async () => {
+          const party = await getPartyById(partyId);
+          if (party) {
+            const member = party.members.find((m) => m.id === currPlayer.id);
+            if (member) {
+              member.name = name;
+              await saveParty(party);
+              io.to(party.id).emit(ServerEvents.PARTY_SYNC, party);
+            }
           }
-        }
+        });
       }
     }),
   );

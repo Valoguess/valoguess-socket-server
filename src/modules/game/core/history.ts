@@ -28,7 +28,7 @@ export async function saveGameToDB(game: Game) {
         hostId: game.hostId,
         settings: game.settings as Record<string, unknown>,
         summary: history.summary as Record<string, unknown>,
-        startedAt: new Date(game.startedAt!),
+        startedAt: game.startedAt ? new Date(game.startedAt) : null,
         endedAt: new Date(game.endedAt!),
         createdAt: new Date(game.createdAt),
       }).returning();

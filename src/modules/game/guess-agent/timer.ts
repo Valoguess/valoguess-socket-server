@@ -1,6 +1,8 @@
 import type { Server } from "socket.io";
 import { beginGuessAgentGame, changeTurn } from "./service.js";
 import { emitGameToPlayers } from "./mapper.js";
+import { cleanupGame } from "../core/cleanup.js";
+import { ServerEvents } from "@/shared/consts/events.js";
 import { logger } from "@/shared/logger.js";
 
 const TURN_GRACE_MS = 250;
@@ -55,8 +57,13 @@ export function startTurnTimer(roomId: string, duration: number) {
     turnTimers.delete(roomId);
     try {
       const updatedGame = await changeTurn(roomId);
-      if (ioInstance && updatedGame.status === "PLAYING") {
-        emitGameToPlayers(ioInstance, updatedGame);
+      if (ioInstance) {
+        if (updatedGame.status === "FINISHED") {
+          emitGameToPlayers(ioInstance, updatedGame, ServerEvents.GAME_END);
+          await cleanupGame(updatedGame, ioInstance);
+        } else if (updatedGame.status === "PLAYING") {
+          emitGameToPlayers(ioInstance, updatedGame);
+        }
       }
     } catch (err) {
       logger.error({ err, roomId }, "Failed to change turn for Guess the Agent room");
@@ -82,10 +89,6 @@ export function clearTurnTimer(roomId: string) {
   clearTimeout(timeout);
 
   turnTimers.delete(roomId);
-}
-
-export function hasTurnTimer(roomId: string) {
-  return turnTimers.has(roomId);
 }
 
 export function clearGameTimers(roomId: string) {

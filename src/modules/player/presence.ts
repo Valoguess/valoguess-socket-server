@@ -60,8 +60,16 @@ export async function handleConnection(io: Server, socket: Socket) {
     const player = await getPlayerById(userId);
 
     if (player) {
+      const previousSocketId = player.socketId;
+      if (previousSocketId && previousSocketId !== socket.id) {
+        const previousSocket = io.sockets.sockets.get(previousSocketId);
+        if (previousSocket) {
+          previousSocket.disconnect(true);
+        }
+      }
       player.socketId = socket.id;
       player.name = socket.data.name;
+      player.lastHeartbeatAt = Date.now();
       if (socket.data.banner !== undefined) player.banner = socket.data.banner;
       else delete player.banner;
       if (socket.data.tagline !== undefined) player.tagline = socket.data.tagline;
@@ -98,7 +106,11 @@ export async function handleConnection(io: Server, socket: Socket) {
         }
       }
     } else {
-      await savePlayer({ ...socket.data, socketId: socket.id });
+      await savePlayer({
+        ...socket.data,
+        socketId: socket.id,
+        lastHeartbeatAt: Date.now(),
+      });
     }
 
     if (party) {
@@ -199,17 +211,10 @@ export async function handleDisconnect(io: Server, socket: Socket) {
     }, RECONNECT_GRACE_PERIOD);
     disconnectTimers.set(player.id, timer);
   } catch (error) {
-    if (error instanceof AppError) {
-      socket.emit(ServerEvents.ERROR, {
-        message: error.message,
-      });
-      return;
-    }
     logger.error(
       { err: error, userId: socket.data?.id },
-      "Failed to handle player connection",
+      "Failed to handle player disconnect",
     );
-    throw error;
   }
 }
 

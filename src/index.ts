@@ -20,7 +20,7 @@ import { ServerEvents } from "@/shared/consts/events.js";
 import { logger } from "@/shared/logger.js";
 import ENV from "./env";
 
-const PORT = Number(process.env.PORT ?? 5000);
+const PORT = ENV.PORT;
 let io: Server | null = null;
 
 const runHelmet = helmet({
@@ -86,7 +86,8 @@ const httpServer = createServer((req, res) => {
           res.statusCode = 200;
           res.end(JSON.stringify(overview));
         })
-        .catch(() => {
+        .catch((err) => {
+          logger.error({ err }, "Failed to read admin overview");
           res.statusCode = 500;
           res.end(JSON.stringify({ error: "Failed to read admin overview" }));
         });

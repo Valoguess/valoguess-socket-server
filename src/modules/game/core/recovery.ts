@@ -29,7 +29,13 @@ export async function rehydrateActiveGameTimers(): Promise<void> {
 
       for (const raw of values) {
         if (!raw) continue;
-        const game = JSON.parse(raw) as Game;
+        let game: Game;
+        try {
+          game = JSON.parse(raw) as Game;
+        } catch (parseErr) {
+          logger.warn({ err: parseErr }, "Skipping malformed game entry during timer recovery");
+          continue;
+        }
 
         if (game.mode === "CALLOUTS") {
           if (game.status === "PLAYING" && game.state?.turnEndTime != null) {
@@ -51,7 +57,11 @@ export async function rehydrateActiveGameTimers(): Promise<void> {
 
         if (game.mode === "GUESS_AGENT") {
           if (game.status === "STARTING") {
-            startGameStartTimer(game.id, game.hostId, 1000);
+            const remainingMs = Math.max(
+              250,
+              (game.startingEndsAt ?? now + 1000) - now,
+            );
+            startGameStartTimer(game.id, game.hostId, remainingMs);
             rearmed += 1;
           } else if (game.status === "PLAYING" && game.state?.turnEndTime != null) {
             const remainingMs = Math.max(1000, game.state.turnEndTime - now);

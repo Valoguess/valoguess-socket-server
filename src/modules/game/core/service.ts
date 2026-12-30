@@ -4,6 +4,7 @@ import { withGuessAgentLock } from "../guess-agent/lock.js";
 import { finishCalloutsGame } from "../callouts/service.js";
 import { withCalloutsLock } from "../callouts/lock.js";
 import { forfeitThirdWheelGame } from "../third-wheel/service.js";
+import { withThirdWheelLock } from "../third-wheel/lock.js";
 import { clearGameTimers } from "../guess-agent/timer.js";
 import { clearCalloutsTurnTimer } from "../callouts/timer.js";
 import { clearThirdWheelTimer } from "../third-wheel/timer.js";
@@ -21,10 +22,6 @@ const GAME_TTL = 60 * 30; // 30 mins
 
 const gameKey = (gameId: string) => `${GAME_PREFIX}${gameId}`;
 
-export async function gameExists(gameId: string) {
-  return (await redis.exists(gameKey(gameId))) === 1;
-}
-
 export async function getGameById(gameId: string) {
   const game = await redis.get(gameKey(gameId));
 
@@ -36,18 +33,6 @@ export async function getGameById(gameId: string) {
 export async function saveGame(game: Game) {
   await redis.setex(gameKey(game.id), GAME_TTL, JSON.stringify(game));
   return game;
-}
-
-export async function getActiveGames() {
-  const keys = await redis.keys(`${GAME_PREFIX}*`);
-  const games = await Promise.all(
-    keys.map(async (key) => {
-      const game = await redis.get(key);
-      return game ? (JSON.parse(game) as Game) : null;
-    }),
-  );
-
-  return games.filter((game): game is Game => game !== null);
 }
 
 export async function deleteGame(gameId: string) {
@@ -125,6 +110,16 @@ export async function leaveGame(gameId: string, playerId: string) {
             fresh.hostId = fresh.players[0]!.id;
           }
           delete fresh.state.playerStates[playerId];
+          if (fresh.state.cardMarks) {
+            for (const key of Object.keys(fresh.state.cardMarks)) {
+              const marks = fresh.state.cardMarks[key];
+              if (Array.isArray(marks)) {
+                fresh.state.cardMarks[key] = marks.filter(
+                  (id) => id !== playerId,
+                );
+              }
+            }
+          }
           if (leaverState?.role === "IGL") {
             const teamLeft =
               leaverState.team === "ATTACK" ? attackLeft : defenseLeft;
@@ -179,21 +174,36 @@ export async function reconnectPlayerToGame(
   playerId: string,
   socketId: string,
 ) {
-  const game = await getGameById(gameId);
-
-  if (!game) {
+  const snapshot = await getGameById(gameId);
+  if (!snapshot) {
     return null;
   }
 
-  const player = game.players.find((p) => p.id === playerId);
+  const run = async () => {
+    const game = await getGameById(gameId);
+    if (!game) {
+      return null;
+    }
 
-  if (!player) {
-    return null;
+    const player = game.players.find((p) => p.id === playerId);
+    if (!player) {
+      return null;
+    }
+
+    player.socketId = socketId;
+    return await saveGame(game);
+  };
+
+  if (snapshot.mode === "GUESS_AGENT") {
+    return await withGuessAgentLock(gameId, run);
   }
-
-  player.socketId = socketId;
-
-  return await saveGame(game);
+  if (snapshot.mode === "CALLOUTS") {
+    return await withCalloutsLock(gameId, run);
+  }
+  if (snapshot.mode === "THIRD_WHEEL") {
+    return await withThirdWheelLock(gameId, run);
+  }
+  return await run();
 }
 
 export function createBaseGame(hostId: string, players: GamePlayer[]) {

@@ -312,7 +312,7 @@ export async function addThirdWheelClue(
       }
 
       const question = QUESTIONS[input.questionId];
-      if (!question) {
+      if (!question || question.retired) {
         throw new AppError("Invalid preset question ID", "INVALID_QUESTION", 400);
       }
 
@@ -590,6 +590,10 @@ export async function finishThirdWheelGame(
   reason: "COMPLETED" | "FORFEIT",
   forfeitPlayerId?: string,
 ): Promise<Game & { mode: "THIRD_WHEEL" }> {
+  if (game.status === "FINISHED") {
+    return game;
+  }
+
   clearThirdWheelTimer(game.id);
 
   const state = game.state!;

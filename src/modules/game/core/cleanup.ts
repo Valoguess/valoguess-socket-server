@@ -9,7 +9,17 @@ import { recordSeriesWin } from "@/modules/party/service.js";
 import { ServerEvents } from "@/shared/consts/events.js";
 import { logger } from "@/shared/logger.js";
 
+const cleaningGames = new Set<string>();
+
 export async function cleanupGame(gameIdentifier: string | Game, io?: Server) {
+  const gameId =
+    typeof gameIdentifier === "string" ? gameIdentifier : gameIdentifier.id;
+
+  if (cleaningGames.has(gameId)) {
+    return;
+  }
+  cleaningGames.add(gameId);
+
   try {
     const game =
       typeof gameIdentifier === "string"
@@ -41,12 +51,8 @@ export async function cleanupGame(gameIdentifier: string | Game, io?: Server) {
       await deleteGame(game.id);
     }
   } catch (error) {
-    logger.error(
-      {
-        err: error,
-        gameId: typeof gameIdentifier === "string" ? gameIdentifier : gameIdentifier.id,
-      },
-      "Failed to cleanup game",
-    );
+    logger.error({ err: error, gameId }, "Failed to cleanup game");
+  } finally {
+    cleaningGames.delete(gameId);
   }
 }

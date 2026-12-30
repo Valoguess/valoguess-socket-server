@@ -20,7 +20,7 @@ if #data > 0 then
 end
 
 -- Refill tokens based on elapsed time
-local elapsed = now - last_refill
+local elapsed = math.max(0, now - last_refill)
 local new_tokens = elapsed * refill_rate
 tokens = math.min(max_tokens, tokens + new_tokens)
 
@@ -70,7 +70,6 @@ interface RateLimitResult {
   remaining: number; // how many requests are left in the current window/bucket
   limit: number; // the configured maximum
   retryAfter: number | null; // seconds until the client should retry (null if allowed)
-  delay?: number | null; // optional wait time (leaky bucket shaping mode)
 }
 
 

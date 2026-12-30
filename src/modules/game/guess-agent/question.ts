@@ -171,7 +171,6 @@ export async function answerQuestion(
     });
 
     delete game.state.pendingQuestion;
-    await saveGame(game);
 
     return changeTurn(game);
   });
@@ -258,16 +257,11 @@ export async function makeGuess(
       delete game.state.pendingQuestion;
     }
 
-    const hasOpponentGuessed = opponentState.guess !== null;
-    const isOpponentGuessCorrect = opponentState.isGuessCorrect === true;
     const playerGuessesExhausted = playerState.guessesRemaining === 0;
     const opponentGuessesExhausted = opponentState.guessesRemaining === 0;
 
     if (isGuessCorrect) {
-      if (!hasOpponentGuessed || !isOpponentGuessCorrect) {
-        return await finishGame(game, playerId);
-      }
-      return await finishGame(game);
+      return await finishGame(game, playerId);
     }
 
     if (playerGuessesExhausted && opponentGuessesExhausted) {

@@ -43,20 +43,48 @@ import {
 import type { Party } from "@/modules/party/types.js";
 import { asyncHandler } from "@/shared/utils/asyncHandler.js";
 import { ClientEvents, ServerEvents } from "@/shared/consts/events.js";
-import { getPlayerById, updatePlayersGame } from "@/modules/player/service.js";
+import {
+  clearPlayersGame,
+  getPlayerById,
+  updatePlayersGame,
+} from "@/modules/player/service.js";
+import { deleteGame } from "./service.js";
+import { redis } from "@/setup/redis.js";
 
 async function ensureMembersNotInGame(party: Party) {
-  for (const member of party.members) {
-    const memberState = await getPlayerById(member.id);
-    if (memberState?.gameId) {
-      const existing = await getGameById(memberState.gameId);
-      if (existing && existing.status !== "FINISHED") {
+  if (party.members.length === 0) return;
+  const playerKeys = party.members.map((m) => `player:${m.id}`);
+  const rawPlayers = await redis.mget(playerKeys);
+
+  const activeGameIds: string[] = [];
+  for (const raw of rawPlayers) {
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw) as { gameId?: string | null };
+      if (parsed.gameId) {
+        activeGameIds.push(parsed.gameId);
+      }
+    } catch {
+      continue;
+    }
+  }
+
+  if (activeGameIds.length === 0) return;
+  const uniqueGameIds = Array.from(new Set(activeGameIds));
+  const rawGames = await redis.mget(uniqueGameIds.map((id) => `game:${id}`));
+  for (const raw of rawGames) {
+    if (!raw) continue;
+    try {
+      const existing = JSON.parse(raw) as { status?: string };
+      if (existing.status && existing.status !== "FINISHED") {
         throw new AppError(
           "A player is already in an active game",
           "PLAYER_IN_GAME",
           400,
         );
       }
+    } catch (err) {
+      if (err instanceof AppError) throw err;
     }
   }
 }
@@ -280,8 +308,14 @@ export function gameCoreListener(io: Server, socket: Socket) {
               settings,
               party.lastCalloutsTeams,
             );
-            const started = await startCalloutsGame(game.id, currPlayerId);
-            emitAnyGameToPlayers(io, started);
+            try {
+              const started = await startCalloutsGame(game.id, currPlayerId);
+              emitAnyGameToPlayers(io, started);
+            } catch (err) {
+              await clearPlayersGame(party.members.map((m) => m.id));
+              await deleteGame(game.id);
+              throw err;
+            }
             break;
           }
           case "THIRD_WHEEL": {
@@ -365,11 +399,14 @@ export function gameCoreListener(io: Server, socket: Socket) {
             currPlayerId,
           );
           if (player.partyId && updatedGame.mode === "CALLOUTS" && updatedGame.state) {
-            const party = await getPartyById(player.partyId);
-            if (party) {
-              party.lastCalloutsTeams = updatedGame.state.playerStates;
-              await saveParty(party);
-            }
+            const partyId = player.partyId;
+            await withPartyLock(partyId, async () => {
+              const party = await getPartyById(partyId);
+              if (party) {
+                party.lastCalloutsTeams = updatedGame.state!.playerStates;
+                await saveParty(party);
+              }
+            });
           }
           emitAnyGameToPlayers(io, updatedGame);
           break;

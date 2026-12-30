@@ -234,10 +234,6 @@ export function partyListener(io: Server, socket: Socket) {
         throw new AppError("Player not found", "PLAYER_NOT_FOUND", 404);
       }
 
-      if (message.length === 0) {
-        throw new AppError("Message not found", "MESSAGE_NOT_FOUND", 400);
-      }
-
       if (!currPlayer.partyId) {
         throw new AppError(
           "User not in party, or party not found",
@@ -249,6 +245,14 @@ export function partyListener(io: Server, socket: Socket) {
       const party = await getPartyById(currPlayer.partyId);
       if (!party) {
         throw new AppError("Party not found", "PARTY_NOT_FOUND", 404);
+      }
+
+      if (!party.members.some((m) => m.id === currPlayer.id)) {
+        throw new AppError(
+          "User not in party, or party not found",
+          "USER_NOT_IN_PARTY",
+          404,
+        );
       }
 
       io.to(party.id).emit(ServerEvents.PARTY_CHAT_SYNC, {
