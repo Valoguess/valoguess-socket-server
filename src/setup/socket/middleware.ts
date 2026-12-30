@@ -25,6 +25,14 @@ async function validateToken(token: string) {
   return payload;
 }
 
+const VALID_CLIENT_EVENTS = new Set<string>(Object.values(ClientEvents));
+
+function sanitizeNonEmptyClaim(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 function sanitizeShortString(value: unknown, maxLen: number): string | undefined {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
@@ -53,12 +61,18 @@ export async function setSocketData(socket: Socket, next: (err?: any) => void) {
     }
 
     const payload = await validateToken(token);
+    const id = sanitizeNonEmptyClaim(payload.id);
+    const name = sanitizeNonEmptyClaim(payload.name);
+    if (!id || !name) {
+      return next(new AppError("Authentication error", "AUTH_ERROR", 401));
+    }
+
     const nextBanner = sanitizeShortString(payload.banner, 32);
     const nextTagline = sanitizeShortString(payload.tagline, 48);
     const nextImage = sanitizeImageUrl(payload.image);
     socket.data = {
-      id: payload.id as string,
-      name: payload.name as string,
+      id,
+      name,
       ...(nextBanner !== undefined && { banner: nextBanner }),
       ...(nextTagline !== undefined && { tagline: nextTagline }),
       ...(nextImage !== undefined && { image: nextImage }),
@@ -75,9 +89,18 @@ export async function setSocketData(socket: Socket, next: (err?: any) => void) {
 }
 
 export const refreshAuth = (io: Server, socket: Socket) => async (token: string) => {
-  const payload = await validateToken(token);
+  if (typeof token !== "string" || !token) {
+    throw new AppError("Authentication required", "AUTH_REQUIRED", 401);
+  }
 
-  if (socket.data.id !== payload.id) {
+  const payload = await validateToken(token);
+  const id = sanitizeNonEmptyClaim(payload.id);
+  const nextName = sanitizeNonEmptyClaim(payload.name);
+  if (!id || !nextName) {
+    throw new AppError("Authentication error", "AUTH_ERROR", 401);
+  }
+
+  if (socket.data.id !== id) {
     throw new AppError(
       "Authentication error: Token does not match socket user",
       "AUTH_MISMATCH",
@@ -85,7 +108,6 @@ export const refreshAuth = (io: Server, socket: Socket) => async (token: string)
     );
   }
 
-  const nextName = payload.name as string;
   const nextBanner = sanitizeShortString(payload.banner, 32);
   const nextTagline = sanitizeShortString(payload.tagline, 48);
   const nextImage = sanitizeImageUrl(payload.image);
@@ -132,6 +154,10 @@ export function initRateLimiter(socket: Socket) {
   socket.use(async ([event], next) => {
     void (async () => {
       try {
+        if (!VALID_CLIENT_EVENTS.has(event)) {
+          return next(new AppError("Unknown event", "UNKNOWN_EVENT", 400));
+        }
+
         if (event === ClientEvents.TIME_SYNC) return next();
 
         const config =

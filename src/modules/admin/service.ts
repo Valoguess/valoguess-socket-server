@@ -29,7 +29,10 @@ async function scanJsonByPrefix<T>(prefix: string): Promise<T[]> {
   for (const raw of values) {
     if (!raw) continue;
     try {
-      items.push(JSON.parse(raw) as T);
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        items.push(parsed as T);
+      }
     } catch {
       continue;
     }
@@ -88,18 +91,22 @@ export async function getAdminOverview(io: Server | null) {
       return (b.lastHeartbeatAt ?? 0) - (a.lastHeartbeatAt ?? 0);
     });
 
-  const parties = rawParties.map((party) => ({
-    id: party.id,
-    leaderId: party.leaderId,
-    memberCount: party.members.length,
-    lastGameMode: party.lastGameMode ?? null,
-    members: party.members.map((m) => ({
-      id: m.id,
-      name: m.name,
-    })),
-  }));
+  const parties = rawParties
+    .filter((party) => Array.isArray(party.members))
+    .map((party) => ({
+      id: party.id,
+      leaderId: party.leaderId,
+      memberCount: party.members.length,
+      lastGameMode: party.lastGameMode ?? null,
+      members: party.members.map((m) => ({
+        id: m.id,
+        name: m.name,
+      })),
+    }));
 
-  const games = rawGames.map((game) => ({
+  const games = rawGames
+    .filter((game) => Array.isArray(game.players))
+    .map((game) => ({
     id: game.id,
     mode: game.mode,
     status: game.status,

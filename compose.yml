@@ -2,10 +2,16 @@ services:
   socket-server:
     image: ghcr.io/valoguess/valoguess-socket-server:${IMAGE_TAG:-latest}
     restart: unless-stopped
+    stop_grace_period: 15s
     ports:
       - "5000:5000"
     env_file:
       - .env
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     depends_on:
       postgres:
         condition: service_healthy
@@ -30,6 +36,11 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-valoguess}
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-valoguess}"]
       interval: 10s
@@ -41,16 +52,25 @@ services:
   redis:
     image: redis:8-alpine
     restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     command:
       [
         "redis-server",
         "--appendonly", "yes",
+        "--maxmemory", "256mb",
+        "--maxmemory-policy", "volatile-lru",
         "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}"
       ]
     volumes:
       - redis-data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$REDIS_PASSWORD\" redis-cli ping"]
       interval: 10s
       timeout: 5s
       retries: 5

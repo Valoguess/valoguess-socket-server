@@ -13,7 +13,7 @@ import { generateId } from "@/shared/utils/generateId.js";
 import type { GameMode } from "@/modules/game/core/types.js";
 
 const PARTY_PREFIX = "party:";
-const PARTY_INVITE_PREFIX = "party:invite:";
+const PARTY_INVITE_PREFIX = "party-invite:";
 const PARTY_INVITE_TTL = 60 * 5;
 const PARTY_TTL = 60 * 30 // 30 mins
 const MAX_PARTY_SIZE = 10;
@@ -44,7 +44,7 @@ export async function consumePendingPartyInvite(
 
 const partyLocks = new Map<string, Promise<unknown>>();
 
-async function withPartyLock<T>(partyId: string, fn: () => Promise<T>): Promise<T> {
+export async function withPartyLock<T>(partyId: string, fn: () => Promise<T>): Promise<T> {
   const previous = partyLocks.get(partyId) ?? Promise.resolve();
   let release!: () => void;
   const current = new Promise<void>((resolve) => {
@@ -271,6 +271,27 @@ export async function acceptPartyInvite(partyId: string, playerId: string) {
     throw new AppError(
       "Cannot join a party while in a game",
       "PLAYER_IN_GAME",
+      400,
+    );
+  }
+
+  const preflightParty = await getPartyById(partyId);
+  if (!preflightParty) {
+    throw new AppError("Party not found", "PARTY_NOT_FOUND", 404);
+  }
+
+  const alreadyMember = preflightParty.members.some(
+    (member) => member.id === initialPlayer.id,
+  );
+  if (!alreadyMember && preflightParty.members.length >= MAX_PARTY_SIZE) {
+    throw new AppError("Party is full", "PARTY_FULL", 400);
+  }
+
+  const preflightHost = await getPlayerById(preflightParty.leaderId);
+  if (preflightHost?.gameId) {
+    throw new AppError(
+      "Party is currently in a game",
+      "PARTY_IN_GAME",
       400,
     );
   }

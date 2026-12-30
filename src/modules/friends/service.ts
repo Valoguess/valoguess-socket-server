@@ -11,11 +11,23 @@ export async function getFriendsPresence(playerId: string) {
   const keys = friends.map((friend) => `player:${friend.friendId}`);
   const players = await redis.mget(keys);
 
-  return friends.map((friend, index) => ({
-    userId: friend.friendId,
-    online: Boolean(players[index]),
-    socketId: players[index] ? JSON.parse(players[index]!).socketId : null,
-  }));
+  return friends.map((friend, index) => {
+    const raw = players[index];
+    let socketId: string | null = null;
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as { socketId?: string | null };
+        socketId = parsed?.socketId ?? null;
+      } catch {
+        socketId = null;
+      }
+    }
+    return {
+      userId: friend.friendId,
+      online: Boolean(socketId),
+      socketId,
+    };
+  });
 }
 
 export async function getFriendsWithPresence(
@@ -27,10 +39,22 @@ export async function getFriendsWithPresence(
 
   const players = await redis.mget(keys);
 
-  return friends.map((friend, index) => ({
-    ...friend,
-    online: Boolean(players[index]),
-  }));
+  return friends.map((friend, index) => {
+    const raw = players[index];
+    let online = false;
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as { socketId?: string | null };
+        online = Boolean(parsed?.socketId);
+      } catch {
+        online = false;
+      }
+    }
+    return {
+      ...friend,
+      online,
+    };
+  });
 }
 
 export async function initialFriendsSync(userId: string) {

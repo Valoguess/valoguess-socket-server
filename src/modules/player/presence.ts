@@ -43,6 +43,13 @@ function clearDisconnectTimer(playerId: string) {
   }
 }
 
+export function clearAllDisconnectTimers() {
+  for (const timer of disconnectTimers.values()) {
+    clearTimeout(timer);
+  }
+  disconnectTimers.clear();
+}
+
 export async function handleConnection(io: Server, socket: Socket) {
   try {
     let game = null;
@@ -127,7 +134,13 @@ export async function handleConnection(io: Server, socket: Socket) {
       socket.emit(ServerEvents.ERROR, {
         message: error.message,
       });
+      return;
     }
+    logger.error(
+      { err: error, userId: socket.data?.id },
+      "Failed to handle player connection",
+    );
+    throw error;
   }
 }
 
@@ -139,56 +152,64 @@ export async function handleDisconnect(io: Server, socket: Socket) {
   try {
     const player = await getPlayerById(socket.data.id);
 
-    if (player) {
-      player.socketId = null;
-      await savePlayer(player);
-      logger.debug({ userId: player.id, name: player.name }, "Player disconnected");
+    if (!player || player.socketId !== socket.id) {
+      return;
+    }
 
-      const friends = await getFriendsPresence(player.id);
+    player.socketId = null;
+    await savePlayer(player);
+    logger.debug({ userId: player.id, name: player.name }, "Player disconnected");
 
-      for (const friend of friends) {
-        if (friend.online && friend.socketId) {
-          io.to(friend.socketId).emit(ServerEvents.FRIEND_PRESENCE, {
-            userId: player.id,
-            online: false,
+    const friends = await getFriendsPresence(player.id);
+
+    for (const friend of friends) {
+      if (friend.online && friend.socketId) {
+        io.to(friend.socketId).emit(ServerEvents.FRIEND_PRESENCE, {
+          userId: player.id,
+          online: false,
+        });
+      }
+    }
+
+    if (player.gameId) {
+      const game = await getGameById(player.gameId);
+      if (game && game.status === "PLAYING") {
+        for (const other of game.players) {
+          if (other.id === player.id || !other.socketId) continue;
+          io.to(other.socketId).emit(ServerEvents.OPPONENT_DISCONNECTED, {
+            playerId: player.id,
+            playerName: player.name,
+            reconnectWindowMs: RECONNECT_GRACE_PERIOD,
           });
         }
       }
-
-      if (player.gameId) {
-        const game = await getGameById(player.gameId);
-        if (game && game.status === "PLAYING") {
-          const opponent = game.players.find((p) => p.id !== player.id);
-          if (opponent?.socketId) {
-            io.to(opponent.socketId).emit(ServerEvents.OPPONENT_DISCONNECTED, {
-              playerId: player.id,
-              playerName: player.name,
-              reconnectWindowMs: RECONNECT_GRACE_PERIOD,
-            });
-          }
-        }
-      }
-
-      clearDisconnectTimer(player.id);
-      const timer = setTimeout(async () => {
-        disconnectTimers.delete(player.id);
-        try {
-          await handlePlayerInactive(io, player.id);
-        } catch (error) {
-          logger.error(
-            { err: error, userId: player.id, name: player.name },
-            "Failed to handle inactive player",
-          );
-        }
-      }, RECONNECT_GRACE_PERIOD);
-      disconnectTimers.set(player.id, timer);
     }
+
+    clearDisconnectTimer(player.id);
+    const timer = setTimeout(async () => {
+      disconnectTimers.delete(player.id);
+      try {
+        await handlePlayerInactive(io, player.id);
+      } catch (error) {
+        logger.error(
+          { err: error, userId: player.id, name: player.name },
+          "Failed to handle inactive player",
+        );
+      }
+    }, RECONNECT_GRACE_PERIOD);
+    disconnectTimers.set(player.id, timer);
   } catch (error) {
     if (error instanceof AppError) {
       socket.emit(ServerEvents.ERROR, {
         message: error.message,
       });
+      return;
     }
+    logger.error(
+      { err: error, userId: socket.data?.id },
+      "Failed to handle player connection",
+    );
+    throw error;
   }
 }
 
@@ -217,7 +238,8 @@ async function handlePlayerInactive(io: Server, playerId: string) {
       if (game) {
         switch (game.mode) {
           case "GUESS_AGENT":
-          case "CALLOUTS": {
+          case "CALLOUTS":
+          case "THIRD_WHEEL": {
             const updatedGame = await leaveGame(game.id, player.id);
 
             if (updatedGame) {

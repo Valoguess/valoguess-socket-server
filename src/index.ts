@@ -3,13 +3,18 @@ import { createServer } from "node:http";
 import type { Server } from "socket.io";
 import { createSocketServer } from "@/setup/socket";
 import { redis } from "@/setup/redis.js";
+import { pool } from "@/db/index.js";
 import {
   getAdminOverview,
   isAuthorizedAdminRequest,
 } from "@/modules/admin/service.js";
 import { clearAllTurnTimers } from "@/modules/game/guess-agent/timer.js";
 import { clearAllCalloutsTimers } from "@/modules/game/callouts/timer.js";
-import { setServerShuttingDown } from "@/modules/player/presence.js";
+import { clearAllThirdWheelTimers } from "@/modules/game/third-wheel/timer.js";
+import {
+  clearAllDisconnectTimers,
+  setServerShuttingDown,
+} from "@/modules/player/presence.js";
 import { rehydrateActiveGameTimers } from "@/modules/game/core/recovery.js";
 import { ServerEvents } from "@/shared/consts/events.js";
 import { logger } from "@/shared/logger.js";
@@ -117,6 +122,8 @@ async function shutdown(signal: string) {
 
   clearAllTurnTimers();
   clearAllCalloutsTimers();
+  clearAllThirdWheelTimers();
+  clearAllDisconnectTimers();
 
   if (io) {
     io.emit(ServerEvents.SERVER_RESTARTING, {
@@ -134,6 +141,7 @@ async function shutdown(signal: string) {
   });
 
   await redis.quit().catch(() => {});
+  await pool.end().catch(() => {});
   clearTimeout(forceExitTimer);
   process.exit(0);
 }
@@ -152,4 +160,5 @@ process.on("unhandledRejection", (reason) => {
 
 process.on("uncaughtException", (err) => {
   logger.fatal({ err }, "Uncaught exception");
+  void shutdown("uncaughtException");
 });
