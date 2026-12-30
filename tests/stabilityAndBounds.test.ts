@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { GuessAgentSettingsSchema } from "../src/modules/game/guess-agent/schema.js";
+import {
+  GuessAgentSettingsSchema,
+  makeGuessSchema,
+} from "../src/modules/game/guess-agent/schema.js";
 import { CalloutsSettingsSchema } from "../src/modules/game/callouts/schema.js";
 import type { Game } from "../src/modules/game/core/types.js";
 
@@ -18,6 +21,7 @@ vi.mock("../src/modules/game/core/history.js", () => ({
 }));
 
 import { changeTurn } from "../src/modules/game/guess-agent/service.js";
+import { createCalloutsGame } from "../src/modules/game/callouts/service.js";
 
 describe("game timer & setting upper bounds", () => {
   it("caps GuessAgentSettingsSchema values to prevent setTimeout overflow", () => {
@@ -66,7 +70,7 @@ describe("game timer & setting upper bounds", () => {
     ).toBe(true);
   });
 
-  it("caps CalloutsSettingsSchema turnTimeSec to prevent setTimeout overflow", () => {
+  it("caps CalloutsSettingsSchema turnTimeSec and requires >= 25 unique words", () => {
     expect(
       CalloutsSettingsSchema.safeParse({
         categories: ["AGENTS"],
@@ -76,10 +80,10 @@ describe("game timer & setting upper bounds", () => {
 
     expect(
       CalloutsSettingsSchema.safeParse({
-        categories: ["AGENTS"],
+        categories: ["MAPS"],
         turnTimeSec: -1,
       }).success,
-    ).toBe(true);
+    ).toBe(false);
 
     expect(
       CalloutsSettingsSchema.safeParse({
@@ -87,6 +91,13 @@ describe("game timer & setting upper bounds", () => {
         turnTimeSec: 120,
       }).success,
     ).toBe(true);
+  });
+
+  it("rejects arbitrary non-agent strings in makeGuessSchema", () => {
+    expect(makeGuessSchema.safeParse({ guess: "not-an-agent" }).success).toBe(
+      false,
+    );
+    expect(makeGuessSchema.safeParse({ guess: "jett" }).success).toBe(true);
   });
 });
 
@@ -99,8 +110,8 @@ describe("Guess the Agent changeTurn softlock prevention", () => {
       hostId: "p1",
       createdAt: Date.now(),
       players: [
-        { id: "p1", name: "Alice", socketId: "s1", ready: true },
-        { id: "p2", name: "Bob", socketId: "s2", ready: true },
+        { id: "p1", name: "Alice", socketId: "s1" },
+        { id: "p2", name: "Bob", socketId: "s2" },
       ],
       settings: {
         questionMode: "PRESET",
@@ -128,7 +139,6 @@ describe("Guess the Agent changeTurn softlock prevention", () => {
             guessesRemaining: 1,
             guessesUsed: 0,
             guess: null,
-            isGuessCorrect: null,
           },
           p2: {
             secretAgent: "Sage",
@@ -149,6 +159,45 @@ describe("Guess the Agent changeTurn softlock prevention", () => {
     if (updated.mode === "GUESS_AGENT" && updated.state) {
       expect(updated.state.currentTurn).toBe("p1");
       expect(updated.state.pendingQuestion).toBeUndefined();
+    }
+  });
+});
+
+describe("Callouts rematch with newly joined players", () => {
+  it("assigns team and role to newcomers during rotation", async () => {
+    const players = [
+      { id: "p1", name: "P1", socketId: "s1" },
+      { id: "p2", name: "P2", socketId: "s2" },
+      { id: "p3", name: "P3", socketId: "s3" },
+      { id: "p4", name: "P4", socketId: "s4" },
+      { id: "p5", name: "Newcomer", socketId: "s5" },
+    ];
+    const rotateFrom = {
+      p1: { team: "ATTACK" as const, role: "IGL" as const },
+      p2: { team: "ATTACK" as const, role: "OPERATIVE" as const },
+      p3: { team: "DEFENSE" as const, role: "IGL" as const },
+      p4: { team: "DEFENSE" as const, role: "OPERATIVE" as const },
+    };
+
+    const game = await createCalloutsGame(
+      "p1",
+      players,
+      {
+        categories: ["AGENTS", "MAPS", "WEAPONS"],
+        turnTimeSec: -1,
+      },
+      rotateFrom,
+    );
+
+    expect(game.mode).toBe("CALLOUTS");
+    if (game.mode === "CALLOUTS" && game.state) {
+      expect(game.state.playerStates.p5).toBeDefined();
+      expect(["ATTACK", "DEFENSE"]).toContain(
+        game.state.playerStates.p5!.team,
+      );
+      expect(["IGL", "OPERATIVE"]).toContain(
+        game.state.playerStates.p5!.role,
+      );
     }
   });
 });
