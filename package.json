@@ -2,7 +2,7 @@
   "name": "valoguess-socket-server",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "dist/index.mjs",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",

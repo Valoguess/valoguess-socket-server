@@ -13,30 +13,45 @@ import {
   integer,
 } from "drizzle-orm/pg-core";
 
-export const user = pgTable("user", {
-  id: text("id").primaryKey(),
+export const user = pgTable(
+  "user",
+  {
+    id: text("id").primaryKey(),
 
-  username: varchar("username", { length: 255 }).notNull().unique(),
+    username: varchar("username", { length: 255 }).notNull().unique(),
 
-  name: text("name").notNull(),
+    name: text("name").notNull(),
 
-  email: varchar("email", { length: 255 }).notNull().unique(),
+    usernameUpdatedAt: timestamp("username_updated_at", {
+      precision: 6,
+      withTimezone: true,
+    }),
+    nameUpdatedAt: timestamp("name_updated_at", {
+      precision: 6,
+      withTimezone: true,
+    }),
 
-  emailVerified: boolean("email_verified").default(false).notNull(),
+    email: varchar("email", { length: 255 }).notNull().unique(),
 
-  image: text("image"),
+    emailVerified: boolean("email_verified").default(false).notNull(),
 
-  isAnonymous: boolean("is_anonymous").default(false),
+    tagline: text("tagline").default("New Player"),
+    image: text("image"),
+    banner: text("banner"),
 
-  createdAt: timestamp("created_at", { precision: 6, withTimezone: true })
-    .defaultNow()
-    .notNull(),
+    isAnonymous: boolean("is_anonymous").default(false),
 
-  updatedAt: timestamp("updated_at", { precision: 6, withTimezone: true })
-    .defaultNow()
-    .$onUpdate(() => new Date())
-    .notNull(),
-});
+    createdAt: timestamp("created_at", { precision: 6, withTimezone: true })
+      .defaultNow()
+      .notNull(),
+
+    updatedAt: timestamp("updated_at", { precision: 6, withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [index("user_created_at_idx").on(table.createdAt)],
+);
 
 export type User = typeof user.$inferSelect;
 
@@ -121,6 +136,8 @@ export const game = pgTable(
   (table) => [
     index("game_created_at_idx").on(table.createdAt),
     index("game_mode_ended_at_idx").on(table.mode, table.endedAt),
+    index("game_host_idx").on(table.hostId),
+    index("game_ended_at_id_idx").on(table.endedAt, table.id),
   ],
 );
 
@@ -151,7 +168,9 @@ export const gamePlayer = pgTable(
     image: text("image"),
     banner: text("banner"),
 
-    teamId: uuid("team_id"),
+    teamId: uuid("team_id").references(() => gameTeam.id, {
+      onDelete: "set null",
+    }),
 
     outcome: gamePlayerOutcomeEnum("outcome"),
 
@@ -166,6 +185,7 @@ export const gamePlayer = pgTable(
     uniqueIndex("game_player_game_user_uidx").on(table.gameId, table.userId),
     index("game_player_user_created_idx").on(table.userId, table.createdAt),
     index("game_player_team_idx").on(table.teamId),
+    index("game_player_created_at_idx").on(table.createdAt),
   ],
 );
 
@@ -219,7 +239,9 @@ export const gameAward = pgTable(
 
     recipientUserId: text("recipient_user_id").references(() => user.id),
 
-    recipientTeamId: uuid("recipient_team_id").references(() => gameTeam.id),
+    recipientTeamId: uuid("recipient_team_id").references(() => gameTeam.id, {
+      onDelete: "set null",
+    }),
 
     title: text("title").notNull(),
 
@@ -232,6 +254,7 @@ export const gameAward = pgTable(
   (table) => [
     index("game_award_game_idx").on(table.gameId),
     index("game_award_user_idx").on(table.recipientUserId),
+    index("game_award_team_idx").on(table.recipientTeamId),
   ],
 );
 

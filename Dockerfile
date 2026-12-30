@@ -1,10 +1,8 @@
 # ---------- Build Stage ----------
 
-FROM node:26-alpine AS builder
+FROM node:24-alpine AS builder
 
-ENV PNPM_HOME="/pnpm"
-ENV PATH="$PNPM_HOME:$PATH"
-RUN npm install -g pnpm
+RUN corepack enable pnpm
 
 WORKDIR /app
 
@@ -20,7 +18,7 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm prune --prod
 
 # ---------- Production Stage ----------
 
-FROM node:26-alpine
+FROM node:24-alpine
 
 WORKDIR /app
 
