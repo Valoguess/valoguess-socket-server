@@ -27,6 +27,18 @@ import { withCalloutsLock } from "./lock.js";
 const MIN_CALLOUTS_PLAYERS = 4;
 const MAX_CALLOUTS_PLAYERS = 10;
 const BOARD_SIZE = 25;
+const MAX_RANKS_PER_BOARD = 2;
+const RANK_WORDS = new Set([
+  "iron",
+  "bronze",
+  "silver",
+  "gold",
+  "platinum",
+  "diamond",
+  "ascendant",
+  "immortal",
+  "radiant",
+]);
 
 function shuffle<T>(items: T[]): T[] {
   const result = [...items];
@@ -185,6 +197,7 @@ export function buildCalloutsBoard(
   const pickedByCategory = new Map<CalloutsWordCategory, CalloutsDeckEntry[]>();
   const usedWords = new Set<string>();
   const usedStems = new Set<string>();
+  let ranksPicked = 0;
 
   const hasStemCollision = (word: string) => {
     const stems = extractStems(word);
@@ -198,7 +211,11 @@ export function buildCalloutsBoard(
     } else {
       pickedByCategory.set(category, [entry]);
     }
-    usedWords.add(entry.word.trim().toLowerCase());
+    const key = entry.word.trim().toLowerCase();
+    usedWords.add(key);
+    if (RANK_WORDS.has(key)) {
+      ranksPicked++;
+    }
     for (const stem of extractStems(entry.word)) {
       usedStems.add(stem);
     }
@@ -213,6 +230,7 @@ export function buildCalloutsBoard(
       if (count >= target) break;
       const key = entry.word.trim().toLowerCase();
       if (usedWords.has(key) || hasStemCollision(entry.word)) continue;
+      if (RANK_WORDS.has(key) && ranksPicked >= MAX_RANKS_PER_BOARD) continue;
       recordPick(category, entry);
       count++;
     }
