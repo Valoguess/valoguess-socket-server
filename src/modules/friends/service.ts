@@ -1,7 +1,5 @@
-import ENV from "@/env.js";
-import { getPlayerById } from "../player/service.js";
 import { getFriends, getFriendships } from "./repository.js";
-import type { Friend, FriendsPayload, FriendsSyncPayload } from "./types.js";
+import type { Friend, FriendsSyncPayload } from "./types.js";
 import { redis } from "@/setup/redis.js";
 
 export async function getFriendsPresence(playerId: string) {

@@ -4,7 +4,19 @@ import { friendship } from "@/db/schema.js";
 import type { Friend } from "./types.js";
 
 export async function getFriendships(userId: string) {
-  if (!userId) return [];
+  const friends: Omit<Friend, "online">[] = [];
+  const incoming: Omit<Friend, "online">[] = [];
+  const outgoing: Omit<Friend, "online">[] = [];
+
+  if (!userId) {
+    return {
+      friends,
+      requests: {
+        incoming,
+        outgoing,
+      },
+    };
+  }
 
   const friendships = await db.query.friendship.findMany({
     where: {
@@ -33,11 +45,6 @@ export async function getFriendships(userId: string) {
     },
   });
 
-  
-  const friends: Omit<Friend, "online">[] = [];
-  const incoming: Omit<Friend, "online">[] = [];
-  const outgoing: Omit<Friend, "online">[] = [];
-
   if (friendships.length === 0) {
     return {
       friends,
@@ -47,14 +54,10 @@ export async function getFriendships(userId: string) {
       },
     };
   }
-  
+
   for (const f of friendships) {
     const isRequester = f.requesterId === userId;
-
-    const friend = isRequester
-      ? f.receiver
-      : f.requester;
-
+    const friend = isRequester ? f.receiver : f.requester;
     if (!friend) continue;
 
     if (f.status === "ACCEPTED") {
@@ -95,25 +98,16 @@ export async function getFriends(playerId: string) {
       ),
     );
 
-  const filteredFriends = friends.map((friend) => {
-    if (friend.requesterId === playerId) {
-      return {
-        id: friend.id,
-        friendId: friend.receiverId,
-      };
-    } else {
-      return {
-        id: friend.id,
-        friendId: friend.requesterId,
-      };
-    }
-  });
-  return filteredFriends;
+  return friends.map((friend) => ({
+    id: friend.id,
+    friendId:
+      friend.requesterId === playerId ? friend.receiverId : friend.requesterId,
+  }));
 }
 
 export async function areFriends(userId: string, friendId: string) {
   const friendshipRecord = await db
-    .select()
+    .select({ id: friendship.id })
     .from(friendship)
     .where(
       and(
@@ -129,11 +123,28 @@ export async function areFriends(userId: string, friendId: string) {
         ),
         eq(friendship.status, "ACCEPTED"),
       ),
-    );
+    )
+    .limit(1);
 
-  if (friendshipRecord.length === 1) {
-    return true;
-  } else {
-    return false;
-  }
+  return friendshipRecord.length > 0;
+}
+
+export async function hasFriendshipWithStatus(
+  requesterId: string,
+  receiverId: string,
+  status: "PENDING" | "ACCEPTED" | "DECLINED",
+) {
+  const rows = await db
+    .select({ id: friendship.id })
+    .from(friendship)
+    .where(
+      and(
+        eq(friendship.requesterId, requesterId),
+        eq(friendship.receiverId, receiverId),
+        eq(friendship.status, status),
+      ),
+    )
+    .limit(1);
+
+  return rows.length > 0;
 }
