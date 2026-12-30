@@ -9,8 +9,8 @@ export const CalloutsSettingsSchema = z.object({
   turnTimeSec: z
     .number()
     .int()
-    .refine((v) => v === -1 || v >= 15, {
-      message: "turnTimeSec must be -1 (unlimited) or >= 15 seconds",
+    .refine((v) => v === -1 || (v >= 15 && v <= 600), {
+      message: "turnTimeSec must be -1 (unlimited) or between 15 and 600 seconds",
     })
     .default(-1),
 });

@@ -67,14 +67,41 @@ export async function handleHeartbeat(playerId: string) {
 export async function updatePlayerGame(
   playerId: string,
   gameId: string | null,
+  ignoreMissing = false,
 ) {
   const player = await getPlayerById(playerId);
   if (!player) {
+    if (ignoreMissing) return;
     throw new AppError("Player not found");
   }
 
   player.gameId = gameId;
   await savePlayer(player);
+}
+
+export async function clearPlayersGame(playerIds: string[]) {
+  if (playerIds.length === 0) return;
+
+  const keys = playerIds.map((id) => playerKey(id));
+  const values = await redis.mget(keys);
+  const multi = redis.multi();
+  let updated = 0;
+
+  values.forEach((value, index) => {
+    if (!value) return;
+    try {
+      const player = JSON.parse(value) as Player;
+      player.gameId = null;
+      multi.setex(keys[index]!, PLAYER_TTL, JSON.stringify(player));
+      updated++;
+    } catch {
+      return;
+    }
+  });
+
+  if (updated > 0) {
+    await multi.exec();
+  }
 }
 
 export async function updatePlayersGame(

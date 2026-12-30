@@ -55,7 +55,7 @@ export function startTurnTimer(roomId: string, duration: number) {
     turnTimers.delete(roomId);
     try {
       const updatedGame = await changeTurn(roomId);
-      if (ioInstance) {
+      if (ioInstance && updatedGame.status === "PLAYING") {
         emitGameToPlayers(ioInstance, updatedGame);
       }
     } catch (err) {

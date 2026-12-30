@@ -19,6 +19,7 @@ import {
   type QuestionId,
 } from "@/shared/consts/questions.js";
 import { saveGameToDB } from "../core/history.js";
+import { withGuessAgentLock } from "./lock.js";
 
 function shuffle<T>(array: T[]): T[] {
   const result = [...array];
@@ -344,59 +345,54 @@ export async function consumeNo(playerId: string) {
     throw new AppError("Player is not in a game", "PLAYER_NOT_IN_GAME", 400);
   }
 
-  const game = await getGameById(player.gameId);
+  const gameId = player.gameId;
 
-  if (!game) {
-    throw new AppError("Game not found", "GAME_NOT_FOUND", 404);
-  }
+  return await withGuessAgentLock(gameId, async () => {
+    const game = await getGameById(gameId);
 
-  if (game.mode !== "GUESS_AGENT") {
-    throw new AppError(
-      "Game is not in Guess Agent mode",
-      "GAME_NOT_GUESS_AGENT_MODE",
-      400,
-    );
-  }
+    if (!game) {
+      throw new AppError("Game not found", "GAME_NOT_FOUND", 404);
+    }
 
-  if (game.settings.questionMode !== "FREEFORM") {
-    throw new AppError(
-      "Game is not in freeform question mode",
-      "GAME_NOT_FREEFORM_MODE",
-      400,
-    );
-  }
+    if (game.mode !== "GUESS_AGENT") {
+      throw new AppError(
+        "Game is not in Guess Agent mode",
+        "GAME_NOT_GUESS_AGENT_MODE",
+        400,
+      );
+    }
 
-  if (game.status !== "PLAYING" || !game.state) {
-    throw new AppError("Game is not currently in progress", "GAME_NOT_IN_PROGRESS", 400);
-  }
+    if (game.settings.questionMode !== "FREEFORM") {
+      throw new AppError(
+        "Game is not in freeform question mode",
+        "GAME_NOT_FREEFORM_MODE",
+        400,
+      );
+    }
 
-  const playerState = game.state.playerStates[player.id];
-  if (!playerState) {
-    throw new AppError("Player state not found", "PLAYER_STATE_NOT_FOUND", 404);
-  }
+    if (game.status !== "PLAYING" || !game.state) {
+      throw new AppError("Game is not currently in progress", "GAME_NOT_IN_PROGRESS", 400);
+    }
 
-  if (playerState.nosRemaining === 0) {
-    throw new AppError("No more nos available", "NO_NOS_AVAILABLE", 400);
-  }
+    const playerState = game.state.playerStates[player.id];
+    if (!playerState) {
+      throw new AppError("Player state not found", "PLAYER_STATE_NOT_FOUND", 404);
+    }
 
-  if (playerState.nosRemaining > 0) {
-    playerState.nosRemaining -= 1;
-  }
-  playerState.nosUsed = (playerState.nosUsed ?? 0) + 1;
+    if (playerState.nosRemaining === 0) {
+      throw new AppError("No more nos available", "NO_NOS_AVAILABLE", 400);
+    }
 
-  return await saveGame(game);
+    if (playerState.nosRemaining > 0) {
+      playerState.nosRemaining -= 1;
+    }
+    playerState.nosUsed = (playerState.nosUsed ?? 0) + 1;
+
+    return await saveGame(game);
+  });
 }
 
-export async function changeTurn(gameIdentifier: string | Game): Promise<Game> {
-  let game =
-    typeof gameIdentifier === "string"
-      ? await getGameById(gameIdentifier)
-      : gameIdentifier;
-
-  if (!game) {
-    throw new AppError("Game not found", "GAME_NOT_FOUND", 404);
-  }
-
+async function changeTurnLocked(game: Game): Promise<Game> {
   if (game.status !== "PLAYING") {
     throw new AppError(
       "Game is not currently in progress",
@@ -416,6 +412,10 @@ export async function changeTurn(gameIdentifier: string | Game): Promise<Game> {
     );
   }
 
+  if (game.state.pendingQuestion) {
+    delete game.state.pendingQuestion;
+  }
+
   const currentTurn = game.state.currentTurn;
   const nextTurnPlayer = game.players.find(
     (player: GamePlayer) => player.id !== currentTurn,
@@ -428,7 +428,19 @@ export async function changeTurn(gameIdentifier: string | Game): Promise<Game> {
     );
   }
 
-  game.state.currentTurn = nextTurnPlayer.id;
+  const currentTurnState = currentTurn
+    ? game.state.playerStates[currentTurn]
+    : undefined;
+  const nextTurnState = game.state.playerStates[nextTurnPlayer.id];
+  const currentExhausted = currentTurnState?.guessesRemaining === 0;
+  const nextExhausted = nextTurnState?.guessesRemaining === 0;
+
+  if (currentExhausted && nextExhausted) {
+    return await finishGame(game);
+  }
+
+  game.state.currentTurn =
+    nextExhausted && currentTurn ? currentTurn : nextTurnPlayer.id;
   game.state.turnNumber = (game.state.turnNumber ?? 0) + 1;
 
   if (
@@ -440,6 +452,23 @@ export async function changeTurn(gameIdentifier: string | Game): Promise<Game> {
   }
 
   return await saveGame(game);
+}
+
+export async function changeTurn(gameIdentifier: string | Game): Promise<Game> {
+  if (typeof gameIdentifier === "string") {
+    return await withGuessAgentLock(gameIdentifier, async () => {
+      const game = await getGameById(gameIdentifier);
+      if (!game) {
+        throw new AppError("Game not found", "GAME_NOT_FOUND", 404);
+      }
+      if (game.status === "FINISHED") {
+        return game;
+      }
+      return await changeTurnLocked(game);
+    });
+  }
+
+  return await changeTurnLocked(gameIdentifier);
 }
 
 export async function finishGame(game: Game, winnerId?: string) {

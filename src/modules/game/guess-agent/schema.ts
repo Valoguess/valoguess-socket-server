@@ -8,22 +8,22 @@ export const GuessAgentSettingsSchema = z
     maxNos: z
       .number()
       .int()
-      .refine((v) => v === -1 || v >= 0, {
-        message: "maxNos must be -1 (unlimited) or >= 0",
+      .refine((v) => v === -1 || (v >= 0 && v <= 50), {
+        message: "maxNos must be -1 (unlimited) or between 0 and 50",
       }),
     maxGuesses: z
       .number()
       .int()
-      .refine((v) => v === -1 || v >= 1, {
-        message: "maxGuesses must be -1 (unlimited) or >= 1",
+      .refine((v) => v === -1 || (v >= 1 && v <= 20), {
+        message: "maxGuesses must be -1 (unlimited) or between 1 and 20",
       }),
-    questionCount: z.number().int().min(0),
+    questionCount: z.number().int().min(0).max(50),
 
     timePerRound: z
       .number()
       .int()
-      .refine((v) => v === -1 || v >= 5, {
-        message: "timePerRound must be -1 (unlimited) or >= 5 seconds",
+      .refine((v) => v === -1 || (v >= 5 && v <= 600), {
+        message: "timePerRound must be -1 (unlimited) or between 5 and 600 seconds",
       }),
   })
   .superRefine((val, ctx) => {

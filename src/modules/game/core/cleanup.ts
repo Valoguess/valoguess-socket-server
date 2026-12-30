@@ -4,7 +4,7 @@ import { getGameById, deleteGame } from "./service.js";
 import { clearGameTimers } from "../guess-agent/timer.js";
 import { clearCalloutsTurnTimer } from "../callouts/timer.js";
 import { clearThirdWheelTimer } from "../third-wheel/timer.js";
-import { updatePlayersGame } from "@/modules/player/service.js";
+import { clearPlayersGame } from "@/modules/player/service.js";
 import { recordSeriesWin } from "@/modules/party/service.js";
 import { ServerEvents } from "@/shared/consts/events.js";
 import { logger } from "@/shared/logger.js";
@@ -35,8 +35,11 @@ export async function cleanupGame(gameIdentifier: string | Game, io?: Server) {
       }
     }
 
-    await updatePlayersGame(playerIds, null);
-    await deleteGame(game.id);
+    try {
+      await clearPlayersGame(playerIds);
+    } finally {
+      await deleteGame(game.id);
+    }
   } catch (error) {
     logger.error(
       {

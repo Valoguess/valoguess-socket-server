@@ -35,7 +35,11 @@ import {
 } from "../third-wheel/types.js";
 
 import { AppError } from "@/shared/utils/error.js";
-import { getPartyById, saveParty } from "@/modules/party/service.js";
+import {
+  getPartyById,
+  saveParty,
+  withPartyLock,
+} from "@/modules/party/service.js";
 import type { Party } from "@/modules/party/types.js";
 import { asyncHandler } from "@/shared/utils/asyncHandler.js";
 import { ClientEvents, ServerEvents } from "@/shared/consts/events.js";
@@ -173,40 +177,42 @@ export function gameCoreListener(io: Server, socket: Socket) {
         );
       }
 
-      const party = await getPartyById(player.partyId);
+      await withPartyLock(player.partyId, async () => {
+        const party = await getPartyById(player.partyId!);
 
-      if (!party) {
-        throw new AppError("Party not found", "PARTY_NOT_FOUND", 404);
-      }
-      if (party.leaderId !== currPlayerId) {
-        throw new AppError(
-          "Only the party leader can create a game",
-          "NOT_PARTY_LEADER",
-          403,
-        );
-      }
+        if (!party) {
+          throw new AppError("Party not found", "PARTY_NOT_FOUND", 404);
+        }
+        if (party.leaderId !== currPlayerId) {
+          throw new AppError(
+            "Only the party leader can create a game",
+            "NOT_PARTY_LEADER",
+            403,
+          );
+        }
 
-      switch (parsed.mode) {
-        case "GUESS_AGENT":
-          await launchGuessAgentGame(io, party, currPlayerId, parsed.settings);
-          break;
-        case "CALLOUTS":
-          await launchCalloutsGame(
-            io,
-            party,
-            currPlayerId,
-            parsed.settings as CalloutsSettings,
-          );
-          break;
-        case "THIRD_WHEEL":
-          await launchThirdWheelGame(
-            io,
-            party,
-            currPlayerId,
-            parsed.settings as ThirdWheelSettings,
-          );
-          break;
-      }
+        switch (parsed.mode) {
+          case "GUESS_AGENT":
+            await launchGuessAgentGame(io, party, currPlayerId, parsed.settings);
+            break;
+          case "CALLOUTS":
+            await launchCalloutsGame(
+              io,
+              party,
+              currPlayerId,
+              parsed.settings as CalloutsSettings,
+            );
+            break;
+          case "THIRD_WHEEL":
+            await launchThirdWheelGame(
+              io,
+              party,
+              currPlayerId,
+              parsed.settings as ThirdWheelSettings,
+            );
+            break;
+        }
+      });
     }),
   );
 
@@ -227,73 +233,75 @@ export function gameCoreListener(io: Server, socket: Socket) {
         );
       }
 
-      const party = await getPartyById(player.partyId);
-      if (!party) {
-        throw new AppError("Party not found", "PARTY_NOT_FOUND", 404);
-      }
-
-      if (party.leaderId !== currPlayerId) {
-        throw new AppError(
-          "Only the party leader can start a rematch",
-          "NOT_PARTY_LEADER",
-          403,
-        );
-      }
-
-      const mode = party.lastGameMode ?? "GUESS_AGENT";
-      switch (mode) {
-        case "GUESS_AGENT": {
-          const settings =
-            (party.lastGameSettings as GuessAgentSettings | undefined) ??
-            DefaultGuessAgentSettings;
-          const game = await launchGuessAgentGame(
-            io,
-            party,
-            currPlayerId,
-            settings,
-          );
-          const updatedGame = await startGuessAgentGame(game.id, currPlayerId);
-          emitAnyGameToPlayers(io, updatedGame);
-
-          const timeUntilStart = Math.max(
-            0,
-            (updatedGame.startingEndsAt ?? Date.now() + 5000) - Date.now(),
-          );
-          startGameStartTimer(updatedGame.id, currPlayerId, timeUntilStart);
-          break;
+      await withPartyLock(player.partyId, async () => {
+        const party = await getPartyById(player.partyId!);
+        if (!party) {
+          throw new AppError("Party not found", "PARTY_NOT_FOUND", 404);
         }
-        case "CALLOUTS": {
-          const settings =
-            (party.lastGameSettings as CalloutsSettings | undefined) ??
-            DefaultCalloutsSettings;
-          const game = await launchCalloutsGame(
-            io,
-            party,
-            currPlayerId,
-            settings,
-            party.lastCalloutsTeams,
+
+        if (party.leaderId !== currPlayerId) {
+          throw new AppError(
+            "Only the party leader can start a rematch",
+            "NOT_PARTY_LEADER",
+            403,
           );
-          const started = await startCalloutsGame(game.id, currPlayerId);
-          emitAnyGameToPlayers(io, started);
-          break;
         }
-        case "THIRD_WHEEL": {
-          const settings =
-            (party.lastGameSettings as ThirdWheelSettings | undefined) ??
-            DefaultThirdWheelSettings;
-          const game = await launchThirdWheelGame(
-            io,
-            party,
-            currPlayerId,
-            settings,
-          );
-          const started = await startThirdWheelGame(game.id, currPlayerId);
-          emitAnyGameToPlayers(io, started);
-          break;
+
+        const mode = party.lastGameMode ?? "GUESS_AGENT";
+        switch (mode) {
+          case "GUESS_AGENT": {
+            const settings =
+              (party.lastGameSettings as GuessAgentSettings | undefined) ??
+              DefaultGuessAgentSettings;
+            const game = await launchGuessAgentGame(
+              io,
+              party,
+              currPlayerId,
+              settings,
+            );
+            const updatedGame = await startGuessAgentGame(game.id, currPlayerId);
+            emitAnyGameToPlayers(io, updatedGame);
+
+            const timeUntilStart = Math.max(
+              0,
+              (updatedGame.startingEndsAt ?? Date.now() + 5000) - Date.now(),
+            );
+            startGameStartTimer(updatedGame.id, currPlayerId, timeUntilStart);
+            break;
+          }
+          case "CALLOUTS": {
+            const settings =
+              (party.lastGameSettings as CalloutsSettings | undefined) ??
+              DefaultCalloutsSettings;
+            const game = await launchCalloutsGame(
+              io,
+              party,
+              currPlayerId,
+              settings,
+              party.lastCalloutsTeams,
+            );
+            const started = await startCalloutsGame(game.id, currPlayerId);
+            emitAnyGameToPlayers(io, started);
+            break;
+          }
+          case "THIRD_WHEEL": {
+            const settings =
+              (party.lastGameSettings as ThirdWheelSettings | undefined) ??
+              DefaultThirdWheelSettings;
+            const game = await launchThirdWheelGame(
+              io,
+              party,
+              currPlayerId,
+              settings,
+            );
+            const started = await startThirdWheelGame(game.id, currPlayerId);
+            emitAnyGameToPlayers(io, started);
+            break;
+          }
+          default:
+            throw new AppError("Invalid game mode", "INVALID_GAME_MODE");
         }
-        default:
-          throw new AppError("Invalid game mode", "INVALID_GAME_MODE");
-      }
+      });
     }),
   );
 
