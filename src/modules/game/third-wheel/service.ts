@@ -585,6 +585,46 @@ export async function passThirdWheelRound(
   });
 }
 
+export async function requestThirdWheelClue(playerId: string): Promise<{
+  game: Game & { mode: "THIRD_WHEEL" };
+  requesterId: string;
+  requesterName: string;
+}> {
+  const gameId = await resolveCurrentPlayerGame(playerId);
+  const game = await getGameById(gameId);
+  if (!game || game.mode !== "THIRD_WHEEL" || !game.state) {
+    throw new AppError("Third Wheel game not found", "GAME_NOT_FOUND", 404);
+  }
+
+  if (game.status !== "PLAYING" || game.state.roundPhase !== "ACTIVE") {
+    throw new AppError("Cannot request a clue right now", "INVALID_PHASE", 400);
+  }
+
+  if (game.state.thirdWheelId === playerId) {
+    throw new AppError(
+      "The Third Wheel cannot request a clue",
+      "THIRD_WHEEL_CANNOT_REQUEST",
+      403,
+    );
+  }
+
+  const guesserState = game.state.guesserStates[playerId];
+  if (!guesserState || isGuesserDone(guesserState)) {
+    throw new AppError("Cannot request a clue right now", "ALREADY_DONE", 400);
+  }
+
+  if (game.state.clues.length >= game.settings.cluesPerRound) {
+    throw new AppError("All clues have already been sent", "CLUE_LIMIT_REACHED", 400);
+  }
+
+  const requester = game.players.find((p) => p.id === playerId);
+  return {
+    game: game as Game & { mode: "THIRD_WHEEL" },
+    requesterId: playerId,
+    requesterName: requester?.name ?? "Guesser",
+  };
+}
+
 export async function finishThirdWheelGame(
   game: Game & { mode: "THIRD_WHEEL" },
   reason: "COMPLETED" | "FORFEIT",

@@ -54,6 +54,7 @@ export const ClientEvents = {
 
   THIRD_WHEEL_PICK_AGENT: "third-wheel:agent:pick",
   THIRD_WHEEL_ADD_CLUE: "third-wheel:clue:add",
+  THIRD_WHEEL_REQUEST_CLUE: "third-wheel:clue:request",
   THIRD_WHEEL_GUESS: "third-wheel:guess:submit",
   THIRD_WHEEL_PASS: "third-wheel:round:pass",
   THIRD_WHEEL_NEXT_ROUND: "third-wheel:round:next",
@@ -79,6 +80,7 @@ export const ServerEvents = {
 
   GAME_SYNC: "game:sync",
   GAME_END: "game:end",
+  THIRD_WHEEL_CLUE_REQUESTED: "third-wheel:clue:requested",
 
   OPPONENT_DISCONNECTED: "opponent:disconnected",
   SERVER_RESTARTING: "server:restarting",

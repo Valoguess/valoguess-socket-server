@@ -4,6 +4,7 @@ import {
   advanceThirdWheelRound,
   passThirdWheelRound,
   pickThirdWheelAgent,
+  requestThirdWheelClue,
   submitThirdWheelGuess,
 } from "./service.js";
 import { emitThirdWheelToPlayers } from "./mapper.js";
@@ -34,6 +35,28 @@ export function thirdWheelGameListener(io: Server, socket: Socket) {
       const input = thirdWheelAddClueInput.parse(payload);
       const game = await addThirdWheelClue(socket.data.id, input);
       emitThirdWheelToPlayers(io, game);
+    }),
+  );
+
+  socket.on(
+    ClientEvents.THIRD_WHEEL_REQUEST_CLUE,
+    asyncHandler(socket, async () => {
+      const { game, requesterId, requesterName } = await requestThirdWheelClue(
+        socket.data.id,
+      );
+      const eventPayload = {
+        gameId: game.id,
+        requesterId,
+        requesterName,
+        timestamp: Date.now(),
+      };
+      for (const player of game.players) {
+        if (!player.socketId) continue;
+        io.to(player.socketId).emit(
+          ServerEvents.THIRD_WHEEL_CLUE_REQUESTED,
+          eventPayload,
+        );
+      }
     }),
   );
 

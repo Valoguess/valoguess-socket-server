@@ -127,6 +127,11 @@ export const RATE_LIMITS: Partial<Record<string, TokenBucketConfig>> = {
     refillRate: 1,
   },
 
+  [ClientEvents.THIRD_WHEEL_REQUEST_CLUE]: {
+    maxTokens: 2,
+    refillRate: 0.1,
+  },
+
   [ClientEvents.THIRD_WHEEL_GUESS]: {
     maxTokens: 4,
     refillRate: 1,
