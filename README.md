@@ -6,12 +6,13 @@ Real-time Socket.IO backend for **[ValoGuess](https://github.com/Valoguess/valog
 
 - **Private parties:** create and join rooms with shareable codes/links, host-controlled game mode sync (`party:mode:set`), party chat, and optional friend invites.
 - **Guess the Agent (`1v1`):** server-authoritative match flow, secret agent assignment, preset and freeform questions, guesses, timers, and series rematches.
+- **Third Wheel (`3 players, Beta`):** rotating or host-locked Third Wheel picks a secret agent and gives unlimited custom clues (or Clue Ideas) while two guessers race to solve it, with Stump & Split scoring, server-redacted guesses until reveal, and clue request nudge events.
 - **Callouts (`4–10 players`):** Attack vs Defense 5×5 word deduction, server-masked IGL keycards (Operatives never receive unrevealed card colors), clue validation, turn timers, Spike instant-loss, and rotated-IGL rematches.
 - **Clock sync (`time:sync`):** RTT-based server time offset sync so turn timers stay accurate across clients.
 - **Reconnects:** 60-second grace period to restore party and active match state after disconnects.
 - **Rate limiting & safety:** Redis token-bucket rate limiting (`EVALSHA`), connection caps (`MAX_CONNECTIONS`), JWT/JWKS verification against the web app, Zod payload validation, and graceful shutdown.
 - **Operations:** `/health` endpoint for readiness checks and a protected `/admin/overview` snapshot endpoint for active connections and rooms.
-- **Match history:** persists completed matches for both game modes to PostgreSQL via Drizzle ORM.
+- **Match history:** persists completed matches for all three multiplayer modes (`GUESS_AGENT`, `THIRD_WHEEL`, `CALLOUTS`) to PostgreSQL via Drizzle ORM.
 
 ## Stack
 
